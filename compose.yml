@@ -1,0 +1,57 @@
+name: policyflow
+
+services:
+  db:
+    # pgvector 확장이 들어 있는 이미지
+    image: pgvector/pgvector:0.8.6-pg17-trixie
+    restart: unless-stopped
+    ports:
+      # 왼쪽이 내 컴퓨터의 포트, 오른쪽이 컨테이너 안의 포트다.
+      # 5432가 이미 쓰이고 있으면 왼쪽 숫자만 바꾼다(예: "15432:5432").
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: n8n
+      TZ: ${TIMEZONE}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d n8n"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  n8n:
+    image: n8nio/n8n:2.43.7
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "5678:5678"
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: db
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: n8n
+      DB_POSTGRESDB_USER: ${POSTGRES_USER}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      GENERIC_TIMEZONE: ${TIMEZONE}
+      TZ: ${TIMEZONE}
+      N8N_RUNNERS_ENABLED: "true"
+      N8N_RESTRICT_FILE_ACCESS_TO: /files
+      # Webhook 노드와 폼의 주소, 메일의 응답 링크를 이 값으로 만든다.
+      N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL}
+      # n8n 앞에서 요청을 전달하는 프록시의 수. ngrok 하나이므로 1이다.
+      N8N_PROXY_HOPS: 1
+      # 편집 화면 주소. OAuth 콜백 주소와 실행 기록 링크도 이 값으로 만든다. 포트를 바꾸면 이 번호도 바꾼다.
+      N8N_EDITOR_BASE_URL: http://localhost:5678
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./policies:/files/policies:ro
+
+volumes:
+  n8n_data:
+  db_data:
