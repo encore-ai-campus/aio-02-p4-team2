@@ -2,22 +2,26 @@ name: policyflow
 
 services:
   db:
-    # pgvector 확장이 들어 있는 이미지
     image: pgvector/pgvector:0.8.6-pg17-trixie
     restart: unless-stopped
     ports:
-      # 왼쪽이 내 컴퓨터의 포트, 오른쪽이 컨테이너 안의 포트다.
-      # 5432가 이미 쓰이고 있으면 왼쪽 숫자만 바꾼다(예: "15432:5432").
-      - "5432:5432"
+      - "127.0.0.1:${POLICYFLOW_DB_PORT:-15432}:5432"
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER:-n8n}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: n8n
-      TZ: ${TIMEZONE}
+      TZ: ${TIMEZONE:-Asia/Seoul}
+      POLICYFLOW_INGRESS_PASSWORD: ${POLICYFLOW_INGRESS_PASSWORD:?set POLICYFLOW_INGRESS_PASSWORD in .env}
+      POLICYFLOW_APP_PASSWORD: ${POLICYFLOW_APP_PASSWORD:?set POLICYFLOW_APP_PASSWORD in .env}
+      POLICYFLOW_SEARCH_PASSWORD: ${POLICYFLOW_SEARCH_PASSWORD:?set POLICYFLOW_SEARCH_PASSWORD in .env}
+      POLICYFLOW_INGEST_PASSWORD: ${POLICYFLOW_INGEST_PASSWORD:?set POLICYFLOW_INGEST_PASSWORD in .env}
+      POLICYFLOW_HMAC_SECRET: ${POLICYFLOW_HMAC_SECRET:?set POLICYFLOW_HMAC_SECRET in .env}
     volumes:
       - db_data:/var/lib/postgresql/data
+      - ./db:/policyflow-db:ro
+      - ./db/bootstrap.sql:/docker-entrypoint-initdb.d/10-policyflow.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d n8n"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d n8n"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -29,29 +33,61 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "5678:5678"
+      - "127.0.0.1:${POLICYFLOW_N8N_PORT:-15678}:5678"
     environment:
       DB_TYPE: postgresdb
       DB_POSTGRESDB_HOST: db
-      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_PORT: "5432"
       DB_POSTGRESDB_DATABASE: n8n
-      DB_POSTGRESDB_USER: ${POSTGRES_USER}
-      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD}
-      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
-      GENERIC_TIMEZONE: ${TIMEZONE}
-      TZ: ${TIMEZONE}
+      DB_POSTGRESDB_USER: ${POSTGRES_USER:-n8n}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY in .env}
+      GENERIC_TIMEZONE: ${TIMEZONE:-Asia/Seoul}
+      TZ: ${TIMEZONE:-Asia/Seoul}
       N8N_RUNNERS_ENABLED: "true"
-      N8N_RESTRICT_FILE_ACCESS_TO: /files
-      # Webhook 노드와 폼의 주소, 메일의 응답 링크를 이 값으로 만든다.
-      N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL}
-      # n8n 앞에서 요청을 전달하는 프록시의 수. ngrok 하나이므로 1이다.
-      N8N_PROXY_HOPS: 1
-      # 편집 화면 주소. OAuth 콜백 주소와 실행 기록 링크도 이 값으로 만든다. 포트를 바꾸면 이 번호도 바꾼다.
-      N8N_EDITOR_BASE_URL: http://localhost:5678
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
+      NODE_FUNCTION_ALLOW_EXTERNAL: "js-tiktoken,yaml"
+      NODE_PATH: "/usr/local/lib/node_modules/n8n/node_modules/.pnpm/node_modules:/usr/local/lib/node_modules/n8n/node_modules/.pnpm/yaml@2.8.3/node_modules"
+      N8N_RESTRICT_FILE_ACCESS_TO: /data/policies
+      N8N_WEBHOOK_URL: "${N8N_WEBHOOK_URL:-http://localhost:${POLICYFLOW_N8N_PORT:-15678}/}"
+      N8N_PROXY_HOPS: "1"
+      N8N_EDITOR_BASE_URL: "http://localhost:${POLICYFLOW_N8N_PORT:-15678}"
+      EXECUTIONS_DATA_SAVE_ON_SUCCESS: all
+      EXECUTIONS_DATA_SAVE_ON_ERROR: all
+      EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS: "true"
+      EXECUTIONS_DATA_SAVE_ON_PROGRESS: "true"
+      EXECUTIONS_DATA_PRUNE: "true"
+      EXECUTIONS_DATA_MAX_AGE: "168"
+      EXECUTIONS_DATA_PRUNE_MAX_COUNT: "0"
     volumes:
       - n8n_data:/home/node/.n8n
-      - ./policies:/files/policies:ro
+      - ./data/policies:/data/policies:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  mock-api:
+    image: python:3.13-slim
+    restart: unless-stopped
+    command: ["python", "-B", "/app/server.py"]
+    ports:
+      - "127.0.0.1:${POLICYFLOW_MOCK_PORT:-18000}:8000"
+    environment:
+      MOCK_API_KEY: ${MOCK_API_KEY:?set MOCK_API_KEY in .env}
+      MOCK_ADMIN_KEY: ${MOCK_ADMIN_KEY:?set MOCK_ADMIN_KEY in .env}
+      MOCK_STATE_DB: /state/policyflow.sqlite3
+    volumes:
+      - ./mock-api:/app:ro
+      - mock_data:/state
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
 
 volumes:
   n8n_data:
   db_data:
+  mock_data:
