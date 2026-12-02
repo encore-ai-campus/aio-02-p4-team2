@@ -1,0 +1,30 @@
+meta {
+  name: 모의 API 장애 해제
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{mockBase}}/admin/faults
+  body: json
+  auth: none
+}
+
+headers {
+  X-Admin-Key: {{mockAdminKey}}
+}
+
+body:json {
+  {
+    "route": "{{faultRoute}}",
+    "mode": "{{faultMode}}",
+    "uses": 0
+  }
+}
+
+tests {
+  test("예상 응답 확인", function () {
+    expect([200]).to.include(res.getStatus());
+    expect(res.getBody().mock).to.equal(true);
+  });
+}

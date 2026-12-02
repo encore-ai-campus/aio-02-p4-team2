@@ -50,3 +50,4 @@ ALTER ROLE policyflow_ingest IN DATABASE policyflow SET search_path = policyflow
 \i /policyflow-db/schema.sql
 \i /policyflow-db/seed.sql
 \i /policyflow-db/rag.sql
+\i /policyflow-db/workflow.sql

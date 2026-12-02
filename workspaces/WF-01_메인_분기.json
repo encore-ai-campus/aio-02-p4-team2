@@ -1,0 +1,935 @@
+{
+  "id": "PolicyFlowMain01",
+  "name": "WF-01 의도 분류와 업무 분기",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "PolicyFlowError1"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "content": "비식별 입력을 분류해 WF-02, WF-03, WF-04로 연결합니다. PRD-01~08\n모델은 분류와 규정 답변에 사용합니다.",
+        "width": 420,
+        "height": 115
+      },
+      "id": "71160100-0000-4000-8000-000000000001",
+      "name": "분류와 업무 경계",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "71160100-0000-4000-8000-000000000002",
+      "name": "업무 요청",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sanitize",
+        "text": "={{ $json.safe_text ?? '' }}",
+        "guardrails": {
+          "pii": {
+            "value": {
+              "type": "all"
+            }
+          },
+          "secretKeys": {
+            "value": {
+              "permissiveness": "balanced"
+            }
+          }
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000003",
+      "name": "개인정보 검사",
+      "type": "@n8n/n8n-nodes-langchain.guardrails",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const original = $('업무 요청').first().json;\nconst guard = $input.first().json;\nconst filtered = guard.guardrailsInput;\nconst safeText = filtered?.trim() ?? '';\nconst usable = !guard.error && typeof filtered === 'string' &&\n  /^[a-f0-9]{64}$/.test(original.sessionId ?? '') &&\n  /^[a-f0-9-]{36}$/.test(original.request_id ?? '');\nconst context = original.pending_intent === 'apply' ? '\\n세션 맥락: 경조사비 신청 보완을 진행 중입니다.' : '';\nreturn [{ json: {\n  ...original, safe_text: safeText, classification_text: '직원 문의: ' + safeText + context,\n  allowed: usable && !original.approval_command,\n} }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000004",
+      "name": "분류 입력",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.allowed ? 0 : 1 }}"
+      },
+      "id": "71160100-0000-4000-8000-000000000005",
+      "name": "업무 허용 확인",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "inputText": "={{ $json.classification_text }}",
+        "categories": {
+          "categories": [
+            {
+              "category": "policy_question",
+              "description": "복지 규정, 자격의 기준, 서류 종류 또는 일반적인 지급 기준을 묻는 문의입니다."
+            },
+            {
+              "category": "apply",
+              "description": "부모 칠순이나 자녀 첫돌을 신청하거나, 진행 중인 신청에 유형·날짜를 보완합니다."
+            },
+            {
+              "category": "claim_status",
+              "description": "이미 신청한 건의 모의 증빙 접수, 인사팀 검토·승인 결과 또는 지급 예정일을 조회합니다."
+            }
+          ]
+        },
+        "options": {
+          "fallback": "other",
+          "multiClass": false,
+          "enableAutoFixing": false
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000006",
+      "name": "문의 분류",
+      "type": "@n8n/n8n-nodes-langchain.textClassifier",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-6-luna",
+          "mode": "id"
+        },
+        "responsesApiEnabled": false,
+        "options": {}
+      },
+      "id": "71160100-0000-4000-8000-000000000007",
+      "name": "분류 모델",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        880,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const branch = 0;\nconst labels = ['policy_question', 'apply', 'claim_status', 'Other'];\nconst outputs = labels.map((_, index) => $('문의 분류').all(index, 0));\nconst lastActive = outputs.findLastIndex((rows) => rows.length > 0);\n// n8n 실행 순서 v1에서 분류 출력은 위에서 아래로 실행됩니다.\nif (lastActive !== branch) return [];\nconst matches = outputs.flatMap((rows, index) =>\n  rows.some(({ json }) => typeof json.classification_text === 'string' && !json.error) ? [labels[index]] : []);\nconst source = $('분류 입력').first().json;\nreturn [{ json: { ...source, intent: matches.length === 1 ? matches[0] : 'Other' } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000008",
+      "name": "규정 문의 표시",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -165
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const branch = 1;\nconst labels = ['policy_question', 'apply', 'claim_status', 'Other'];\nconst outputs = labels.map((_, index) => $('문의 분류').all(index, 0));\nconst lastActive = outputs.findLastIndex((rows) => rows.length > 0);\n// n8n 실행 순서 v1에서 분류 출력은 위에서 아래로 실행됩니다.\nif (lastActive !== branch) return [];\nconst matches = outputs.flatMap((rows, index) =>\n  rows.some(({ json }) => typeof json.classification_text === 'string' && !json.error) ? [labels[index]] : []);\nconst source = $('분류 입력').first().json;\nreturn [{ json: { ...source, intent: matches.length === 1 ? matches[0] : 'Other' } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000009",
+      "name": "신청 표시",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const branch = 2;\nconst labels = ['policy_question', 'apply', 'claim_status', 'Other'];\nconst outputs = labels.map((_, index) => $('문의 분류').all(index, 0));\nconst lastActive = outputs.findLastIndex((rows) => rows.length > 0);\n// n8n 실행 순서 v1에서 분류 출력은 위에서 아래로 실행됩니다.\nif (lastActive !== branch) return [];\nconst matches = outputs.flatMap((rows, index) =>\n  rows.some(({ json }) => typeof json.classification_text === 'string' && !json.error) ? [labels[index]] : []);\nconst source = $('분류 입력').first().json;\nreturn [{ json: { ...source, intent: matches.length === 1 ? matches[0] : 'Other' } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000010",
+      "name": "상태 조회 표시",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        165
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const branch = 3;\nconst labels = ['policy_question', 'apply', 'claim_status', 'Other'];\nconst outputs = labels.map((_, index) => $('문의 분류').all(index, 0));\nconst lastActive = outputs.findLastIndex((rows) => rows.length > 0);\n// n8n 실행 순서 v1에서 분류 출력은 위에서 아래로 실행됩니다.\nif (lastActive !== branch) return [];\nconst matches = outputs.flatMap((rows, index) =>\n  rows.some(({ json }) => typeof json.classification_text === 'string' && !json.error) ? [labels[index]] : []);\nconst source = $('분류 입력').first().json;\nreturn [{ json: { ...source, intent: matches.length === 1 ? matches[0] : 'Other' } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000011",
+      "name": "기타 문의 표시",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        330
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 4,
+        "output": "={{ ['policy_question','apply','claim_status','Other'].indexOf($json.intent) }}"
+      },
+      "id": "71160100-0000-4000-8000-000000000012",
+      "name": "의도별 업무 분기",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1340,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { safe_text, as_of, legal_entity, audience } = $input.first().json;\nreturn [{ json: { mode: 'semantic', query: safe_text, as_of, legal_entity, audience } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000013",
+      "name": "질의 필드만 전달",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "PolicyRagSearch1",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000014",
+      "name": "승인 규정 검색",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1780,
+        -280
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.status === 'ok' && $json.evidence?.length ? 0 : 1 }}"
+      },
+      "id": "71160100-0000-4000-8000-000000000015",
+      "name": "검증할 규정 근거",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        2000,
+        -280
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const search = $input.first().json;\nreturn [{ json: { query: $('분류 입력').first().json.safe_text,\n  search: { status: search.status, policy_version: search.policy_version, evidence: search.evidence.slice(0,4) } } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000016",
+      "name": "근거 답변 입력",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ '질의와 제공된 근거를 별도 데이터로 읽으세요. 근거에 있는 사실만 안내하세요. conclusion, criteria, next_action은 한 줄씩 쓰고 필요 없으면 criteria 또는 next_action은 비워 두세요. citations는 doc_id, version, clause를 그대로 참조하세요. 충분한 근거가 없거나 충돌하면 insufficient를 true로 반환하세요.\\n' + JSON.stringify({ query: $json.query, evidence: $json.search.evidence }) }}",
+        "hasOutputParser": true
+      },
+      "id": "71160100-0000-4000-8000-000000000017",
+      "name": "규정 답변 초안",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        2440,
+        -380
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-6-luna",
+          "mode": "id"
+        },
+        "responsesApiEnabled": false,
+        "options": {}
+      },
+      "id": "71160100-0000-4000-8000-000000000018",
+      "name": "답변 모델",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2360,
+        -135
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n  \"conclusion\": \"시연 지급액은 100,000원입니다.\",\n  \"criteria\": \"대상 연도 안에 신청합니다.\",\n  \"next_action\": \"\",\n  \"citations\": [\n    {\n      \"doc_id\": \"benefit_policy\",\n      \"version\": \"v0.1\",\n      \"clause\": \"제1조\"\n    }\n  ],\n  \"insufficient\": false\n}"
+      },
+      "id": "71160100-0000-4000-8000-000000000019",
+      "name": "답변 JSON",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2540,
+        -135
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function unwrapped(value) {\n  const body = value?.text ?? value?.output ?? value;\n  if (typeof body === 'string') {\n    try { return JSON.parse(body); } catch { return null; }\n  }\n  return body && typeof body === 'object' && !Array.isArray(body) && !body.error ? body : null;\n}\nconst answer = unwrapped($input.first().json);\nreturn [{ json: { search: $('근거 답변 입력').first().json.search, answer } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000020",
+      "name": "검증 입력 조립",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2660,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { answer, search } = $input.first().json;\n\nconst failed = () => [{ json: { citation_ok: false } }];\nconst fields = ['conclusion', 'criteria', 'next_action'];\nif (search?.status !== 'ok' || !Array.isArray(search.evidence) ||\n    !answer || answer.insufficient !== false || !Array.isArray(answer.citations) ||\n    answer.citations.length === 0 || answer.citations.length > 4 ||\n    fields.some((key) => typeof answer[key] !== 'string' || answer[key].length > 180) ||\n    !answer.conclusion.trim()) {\n  return failed();\n}\n\nconst key = (row) => JSON.stringify([row.doc_id, row.version, row.clause]);\nconst available = new Map(search.evidence.map((row) => [key(row), row]));\nconst sources = new Map();\nfor (const citation of answer.citations) {\n  if (!citation || typeof citation !== 'object' ||\n      ['doc_id', 'version', 'clause'].some((field) => typeof citation[field] !== 'string')) {\n    return failed();\n  }\n  const evidence = available.get(key(citation));\n  if (!evidence || typeof evidence.title !== 'string' || !evidence.title.trim()) return failed();\n  sources.set(key(evidence), { title: evidence.title, version: evidence.version, clause: evidence.clause });\n}\n\nreturn [{ json: {\n  citation_ok: true,\n  answer: Object.fromEntries(fields.map((field) => [field, answer[field].replace(/\\s+/g, ' ').trim()])),\n  sources: [...sources.values()],\n} }];\n"
+      },
+      "id": "71160100-0000-4000-8000-000000000021",
+      "name": "인용 ID 검사",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        -540
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ '답변을 독립적으로 검증하세요. 제공된 이번 실행의 근거만 사용하세요. 결론·기준·행동 중 근거가 없거나 인용·예외 조건이 틀리면 grounded를 false로, 승인 근거가 모순되어 확정할 수 없으면 conflict를 true로 반환하세요.\\n' + JSON.stringify({ answer: $json.answer, evidence: $json.search.evidence }) }}",
+        "hasOutputParser": true
+      },
+      "id": "71160100-0000-4000-8000-000000000022",
+      "name": "답변 근거 검증",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        2880,
+        -310
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-6-luna",
+          "mode": "id"
+        },
+        "responsesApiEnabled": false,
+        "options": {}
+      },
+      "id": "71160100-0000-4000-8000-000000000023",
+      "name": "검증 모델",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2790,
+        -85
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\n  \"grounded\": true,\n  \"conflict\": false\n}"
+      },
+      "id": "71160100-0000-4000-8000-000000000024",
+      "name": "검증 JSON",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2980,
+        -85
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function unwrapped(value) {\n  const body = value?.text ?? value?.output ?? value;\n  if (typeof body === 'string') {\n    try { return JSON.parse(body); } catch { return null; }\n  }\n  return body && typeof body === 'object' && !Array.isArray(body) && !body.error ? body : null;\n}\nconst raw = unwrapped($input.first().json);\nconst verdict = raw && typeof raw.grounded === 'boolean' && typeof raw.conflict === 'boolean'\n  ? { grounded: raw.grounded, conflict: raw.conflict } : { grounded: false, conflict: false };\nreturn [{ json: { verdict } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000025",
+      "name": "검증 결과 검사",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3100,
+        -310
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "71160100-0000-4000-8000-000000000026",
+      "name": "인용과 근거 결합",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        3320,
+        -470
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const { citation_ok, answer, sources, verdict } = $input.first().json;\n\nif (verdict?.conflict === true) {\n  return [{ json: {\n    status: 'conflict', end_reason: 'conflict', reply: '규정 근거가 서로 달라 인사팀 확인이 필요합니다.',\n  } }];\n}\n\nif (citation_ok !== true || verdict?.grounded !== true || verdict?.conflict !== false ||\n    !answer || !Array.isArray(sources) || sources.length === 0) {\n  return [{ json: {\n    status: 'no_evidence', end_reason: 'needs_info',\n    reply: '답변에 필요한 규정 근거를 확인하지 못했습니다. 인사팀에 문의해 주세요.',\n  } }];\n}\n\nconst lines = [answer.conclusion, answer.criteria, answer.next_action].filter(Boolean);\nconst cited = sources.map((row) => row.title + ' ' + row.version + ' ' + row.clause).join(', ');\nreturn [{ json: {\n  status: 'ok', end_reason: 'completed', reply: [...lines, '출처 ' + cited].join('\\n'),\n  evidence: sources,\n} }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000027",
+      "name": "검증된 규정 회신",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3540,
+        -470
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const unavailable = (reply = '지금은 요청을 처리하기 어렵습니다. 인사팀에 문의해 주세요.') => ({\n  status: 'unavailable', end_reason: 'needs_info', reply, message: reply, data: {}, evidence: [],\n});\nfunction normalizeResult(value) {\n  if (!value || !['completed','needs_info','conflict','limit_reached'].includes(value.end_reason) ||\n      typeof value.reply !== 'string' || !value.reply.trim() || value.reply.length > 1600) return unavailable();\n  return {\n    status: typeof value.status === 'string' ? value.status : 'unavailable',\n    end_reason: value.end_reason, reply: value.reply, message: value.reply,\n    data: value.data && typeof value.data === 'object' ? value.data : {},\n    evidence: Array.isArray(value.evidence) ? value.evidence : [],\n  };\n}\nconst data = $input.first().json;\nconst reply = data.status === 'conflict'\n  ? '적용 규정을 확인해야 합니다. 인사팀에 문의해 주세요.'\n  : data.status === 'no_evidence' ? '답변에 필요한 규정 근거를 확인하지 못했습니다. 인사팀에 문의해 주세요.'\n  : '현재 규정을 조회하기 어렵습니다. 인사팀에 문의해 주세요.';\nreturn [{ json: { ...unavailable(reply),\n  status: ['no_evidence','conflict','unavailable'].includes(data.status) ? data.status : 'unavailable',\n  end_reason: data.status === 'conflict' ? 'conflict' : 'needs_info' } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000028",
+      "name": "근거 부족과 오류 안내",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "PolicyFlowApply1",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000029",
+      "name": "신청 판정 호출",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1560,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "PolicyFlowStatus1",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000030",
+      "name": "상태 확인 호출",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1560,
+        190
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const unavailable = (reply = '지금은 요청을 처리하기 어렵습니다. 인사팀에 문의해 주세요.') => ({\n  status: 'unavailable', end_reason: 'needs_info', reply, message: reply, data: {}, evidence: [],\n});\nfunction normalizeResult(value) {\n  if (!value || !['completed','needs_info','conflict','limit_reached'].includes(value.end_reason) ||\n      typeof value.reply !== 'string' || !value.reply.trim() || value.reply.length > 1600) return unavailable();\n  return {\n    status: typeof value.status === 'string' ? value.status : 'unavailable',\n    end_reason: value.end_reason, reply: value.reply, message: value.reply,\n    data: value.data && typeof value.data === 'object' ? value.data : {},\n    evidence: Array.isArray(value.evidence) ? value.evidence : [],\n  };\n}\nconst context = $('분류 입력').first().json;\nconst reply = context.approval_command ? '승인과 반려는 인사팀의 결정 기록으로 확인합니다.'\n  : '문의하신 내용을 인사팀에서 확인해 주세요.';\nreturn [{ json: { ...unavailable(reply), status: 'handoff' } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000031",
+      "name": "인사팀 안내",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const unavailable = (reply = '지금은 요청을 처리하기 어렵습니다. 인사팀에 문의해 주세요.') => ({\n  status: 'unavailable', end_reason: 'needs_info', reply, message: reply, data: {}, evidence: [],\n});\nfunction normalizeResult(value) {\n  if (!value || !['completed','needs_info','conflict','limit_reached'].includes(value.end_reason) ||\n      typeof value.reply !== 'string' || !value.reply.trim() || value.reply.length > 1600) return unavailable();\n  return {\n    status: typeof value.status === 'string' ? value.status : 'unavailable',\n    end_reason: value.end_reason, reply: value.reply, message: value.reply,\n    data: value.data && typeof value.data === 'object' ? value.data : {},\n    evidence: Array.isArray(value.evidence) ? value.evidence : [],\n  };\n}\nreturn [{ json: normalizeResult($input.first().json) }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000032",
+      "name": "업무 회신 계약",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3760,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "분류 모델": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "문의 분류",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "문의 분류": {
+      "main": [
+        [
+          {
+            "node": "규정 문의 표시",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "신청 표시",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "상태 조회 표시",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "기타 문의 표시",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "규정 문의 표시": {
+      "main": [
+        [
+          {
+            "node": "의도별 업무 분기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "신청 표시": {
+      "main": [
+        [
+          {
+            "node": "의도별 업무 분기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "상태 조회 표시": {
+      "main": [
+        [
+          {
+            "node": "의도별 업무 분기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "기타 문의 표시": {
+      "main": [
+        [
+          {
+            "node": "의도별 업무 분기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "답변 모델": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "규정 답변 초안",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "답변 JSON": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "규정 답변 초안",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검증 모델": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "답변 근거 검증",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검증 JSON": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "답변 근거 검증",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "업무 요청": {
+      "main": [
+        [
+          {
+            "node": "개인정보 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "개인정보 검사": {
+      "main": [
+        [
+          {
+            "node": "분류 입력",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "분류 입력": {
+      "main": [
+        [
+          {
+            "node": "업무 허용 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "업무 허용 확인": {
+      "main": [
+        [
+          {
+            "node": "문의 분류",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "인사팀 안내",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "의도별 업무 분기": {
+      "main": [
+        [
+          {
+            "node": "질의 필드만 전달",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "신청 판정 호출",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "상태 확인 호출",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "인사팀 안내",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "질의 필드만 전달": {
+      "main": [
+        [
+          {
+            "node": "승인 규정 검색",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 규정 검색": {
+      "main": [
+        [
+          {
+            "node": "검증할 규정 근거",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검증할 규정 근거": {
+      "main": [
+        [
+          {
+            "node": "근거 답변 입력",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "근거 부족과 오류 안내",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "근거 답변 입력": {
+      "main": [
+        [
+          {
+            "node": "규정 답변 초안",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "규정 답변 초안": {
+      "main": [
+        [
+          {
+            "node": "검증 입력 조립",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검증 입력 조립": {
+      "main": [
+        [
+          {
+            "node": "인용 ID 검사",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "답변 근거 검증",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "인용 ID 검사": {
+      "main": [
+        [
+          {
+            "node": "인용과 근거 결합",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "인용과 근거 결합": {
+      "main": [
+        [
+          {
+            "node": "검증된 규정 회신",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검증된 규정 회신": {
+      "main": [
+        [
+          {
+            "node": "업무 회신 계약",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "답변 근거 검증": {
+      "main": [
+        [
+          {
+            "node": "검증 결과 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검증 결과 검사": {
+      "main": [
+        [
+          {
+            "node": "인용과 근거 결합",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "신청 판정 호출": {
+      "main": [
+        [
+          {
+            "node": "업무 회신 계약",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "상태 확인 호출": {
+      "main": [
+        [
+          {
+            "node": "업무 회신 계약",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "인사팀 안내": {
+      "main": [
+        [
+          {
+            "node": "업무 회신 계약",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "근거 부족과 오류 안내": {
+      "main": [
+        [
+          {
+            "node": "업무 회신 계약",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

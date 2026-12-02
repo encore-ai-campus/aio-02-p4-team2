@@ -1,0 +1,32 @@
+meta {
+  name: 같은 신청 요청 재전송
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{n8nBase}}/webhook/policyflow-test
+  body: json
+  auth: none
+}
+
+headers {
+  X-PolicyFlow-Key: {{webhookKey}}
+}
+
+body:json {
+  {
+    "actor": "{{demoActor}}",
+    "event_id": "{{caseRun}}-apply",
+    "chatInput": "부모 칠순 신청할게요",
+    "birth_date": "1956-07-02"
+  }
+}
+
+tests {
+  test("예상 응답 확인", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().status).to.equal("waiting_evidence");
+    expect(res.getBody().data.claim_id).to.equal(bru.getVar("claimId"));
+  });
+}

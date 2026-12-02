@@ -1,0 +1,239 @@
+{
+  "id": "PolicyFlowApply1",
+  "name": "WF-03 자격 판정과 신청",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "PolicyFlowError1"
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "content": "날짜 유효성과 승인 규정 버전을 확인합니다. PRD-01,03,06,07\n자격·금액 계산과 상태 저장은 DB에서 처리합니다.",
+        "width": 420,
+        "height": 115
+      },
+      "id": "71160100-0000-4000-8000-000000000001",
+      "name": "신청 기준",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -210
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "71160100-0000-4000-8000-000000000002",
+      "name": "신청 요청",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const body = $input.first().json;\nconst current = body.benefit_conflict\n  ? null : body.benefit_type ?? (body.pending_intent === 'apply' ? body.pending_benefit_type : null);\nconst category = ['parent_70', 'child_first'].includes(current) ? current : null;\nconst submittedYear = body.birth_date_status === 'valid' ? body.birth_year : null;\nconst pendingYear = body.birth_date_status === 'missing' && body.pending_intent === 'apply' ? body.pending_birth_year : null;\nconst year = Number.isInteger(submittedYear ?? pendingYear) ? submittedYear ?? pendingYear : null;\nreturn [{ json: {\n  request_id: body.request_id, sessionId: body.sessionId, benefit_type: category, birth_year: year,\n  as_of: body.as_of, legal_entity: body.legal_entity, audience: body.audience, ready: Boolean(category && year !== null),\n} }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000003",
+      "name": "신청 필드 검사",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.ready ? 0 : 1 }}"
+      },
+      "id": "71160100-0000-4000-8000-000000000004",
+      "name": "정보 충족",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const input = $input.first().json;\nreturn [{ json: { mode: 'required', benefit_type: input.benefit_type,\n  as_of: input.as_of, legal_entity: input.legal_entity, audience: input.audience } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000005",
+      "name": "필수 근거 요청",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "PolicyRagSearch1",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000006",
+      "name": "필수 근거 조회",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const decision = $('신청 필드 검사').first().json;\nconst actual = $input.first().json;\nconst version = actual.policy_version;\nconst clause = decision.benefit_type === 'parent_70' ? '제1조' : '제2조';\nconst verified = actual.status === 'ok' && typeof version === 'string' && Array.isArray(actual.evidence) &&\n  actual.evidence.some((row) => row.doc_id === 'benefit_policy' && row.clause === clause && row.version === version);\nreturn [{ json: { ...decision, lookup_status: verified ? 'ok' : actual.status === 'conflict' ? 'conflict' : 'no_evidence',\n  lookup_version: verified ? version : null } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000007",
+      "name": "판정 입력 조립",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT policyflow.apply_benefit($1::uuid,$2::text,$3::text,$4::text,$5::integer,$6::text,$7::text) AS result;",
+        "options": {
+          "queryReplacement": "={{ [$json.request_id, $json.sessionId, String($execution.id), $json.benefit_type ?? null, $json.birth_year ?? null, $json.lookup_status ?? null, $json.lookup_version ?? null] }}"
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000008",
+      "name": "규칙 판정과 신청 기록",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const unavailable = (reply = '지금은 요청을 처리하기 어렵습니다. 인사팀에 문의해 주세요.') => ({\n  status: 'unavailable', end_reason: 'needs_info', reply, message: reply, data: {}, evidence: [],\n});\nfunction normalizeResult(value) {\n  if (!value || !['completed','needs_info','conflict','limit_reached'].includes(value.end_reason) ||\n      typeof value.reply !== 'string' || !value.reply.trim() || value.reply.length > 1600) return unavailable();\n  return {\n    status: typeof value.status === 'string' ? value.status : 'unavailable',\n    end_reason: value.end_reason, reply: value.reply, message: value.reply,\n    data: value.data && typeof value.data === 'object' ? value.data : {},\n    evidence: Array.isArray(value.evidence) ? value.evidence : [],\n  };\n}\nreturn [{ json: normalizeResult($input.first().json.result) }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000009",
+      "name": "신청 계약 반환",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "신청 요청": {
+      "main": [
+        [
+          {
+            "node": "신청 필드 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "신청 필드 검사": {
+      "main": [
+        [
+          {
+            "node": "정보 충족",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "정보 충족": {
+      "main": [
+        [
+          {
+            "node": "필수 근거 요청",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "규칙 판정과 신청 기록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "필수 근거 요청": {
+      "main": [
+        [
+          {
+            "node": "필수 근거 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "필수 근거 조회": {
+      "main": [
+        [
+          {
+            "node": "판정 입력 조립",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "판정 입력 조립": {
+      "main": [
+        [
+          {
+            "node": "규칙 판정과 신청 기록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "규칙 판정과 신청 기록": {
+      "main": [
+        [
+          {
+            "node": "신청 계약 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
