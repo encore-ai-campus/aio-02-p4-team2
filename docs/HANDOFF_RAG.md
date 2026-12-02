@@ -21,7 +21,7 @@
 | 대상 | 이유 |
 | --- | --- |
 | WF-02 입력 `{mode, query, as_of, legal_entity, audience, benefit_type}` | WF-01·WF-03이 이 형식으로 호출함 |
-| WF-02 출력 `{status, data, evidence, message, policy_version}` | 메인 에이전트와 답변 검증이 의존함 |
+| WF-02 출력 `{status, data, evidence, message, policy_version}` | WF-01의 답변 분기와 검증에 사용함 |
 | `status` 값 `ok / no_evidence / conflict / unavailable` | 후속 분기 기준 |
 | 승인·시행일·`legal_entity`·`audience` 필터 | 권한 위반 문서 0건이 평가 기준 |
 | 테이블 `policy_documents`, `policy_chunks`, `policy_rules`와 메타데이터 키 | 적재와 검색이 같은 키를 씀 |

@@ -1,0 +1,32 @@
+meta {
+  name: 지급 예정일 조회
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{n8nBase}}/webhook/policyflow-test
+  body: json
+  auth: none
+}
+
+headers {
+  X-PolicyFlow-Key: {{webhookKey}}
+}
+
+body:json {
+  {
+    "actor": "{{demoActor}}",
+    "event_id": "{{caseRun}}-payment",
+    "chatInput": "신청 상태 알려주세요.",
+    "claim_id": "{{claimId}}"
+  }
+}
+
+tests {
+  test("예상 응답 확인", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().status).to.equal("payment_scheduled");
+    expect(res.getBody().data.scheduled_pay_date).to.equal("2027-01-15");
+  });
+}

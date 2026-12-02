@@ -18,4 +18,5 @@ const lines = [answer.conclusion, answer.criteria, answer.next_action].filter(Bo
 const cited = sources.map((row) => row.title + ' ' + row.version + ' ' + row.clause).join(', ');
 return [{ json: {
   status: 'ok', end_reason: 'completed', reply: [...lines, '출처 ' + cited].join('\n'),
+  evidence: sources,
 } }];

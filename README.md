@@ -1,6 +1,6 @@
 # policyflow-n8n
 
-PolicyFlow는 n8n, PostgreSQL/pgvector, 모의 API로 사내 복지 챗봇을 시연합니다. [PRD](docs/PRD.md) · [워크플로우 구조](docs/01b_구조_결정.md) · [환경과 데이터](docs/02_환경과_데이터.md)
+PolicyFlow는 n8n, PostgreSQL/pgvector, 모의 API로 사내 복지 챗봇을 시연합니다. [PRD](docs/PRD.md) · [워크플로우 구조](docs/01b_구조_결정.md) · [파일 인수인계와 실제 연결](docs/06_파일_정리.md)
 
 ## 로컬 준비
 
@@ -81,7 +81,23 @@ Get-Content -LiteralPath .local/telegram-user.sql |
     & $policyflowDocker compose exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d policyflow -f -'
 ```
 
-n8n 초기 계정을 설정한 뒤 고정 ngrok 공개 주소를 `N8N_WEBHOOK_URL`에 넣고 n8n 서비스를 다시 띄웁니다. ngrok은 `ngrok http 15678 --url <고정-도메인> --inspect=false`로 연결합니다. 편집기에서 Telegram을 테스트한 뒤 WF-00을 다시 게시해 봇이 운영 주소로 받는지 확인합니다. [Telegram 웹훅 테스트](https://docs.n8n.io/integrations/builtin/trigger-nodes/n8n-nodes-base.telegramtrigger/common-issues/)
+ngrok은 `ngrok http 15678 --url <고정-도메인> --inspect=false`로 연결합니다. 발급된 HTTPS 주소를 `.env`의 `N8N_WEBHOOK_URL`에 넣고 `& $policyflowDocker compose up -d --wait n8n`으로 n8n을 다시 띄웁니다. 편집기는 `http://localhost:15678`에서 엽니다. 편집기에서 Telegram을 테스트한 뒤 WF-00을 다시 게시해 봇이 운영 주소로 받는지 확인합니다. [n8n 웹훅 주소 설정](https://docs.n8n.io/hosting/configuration/configuration-examples/webhook-url/) · [Telegram 웹훅 테스트](https://docs.n8n.io/integrations/builtin/trigger-nodes/n8n-nodes-base.telegramtrigger/common-issues/)
+
+## 워크플로우 불러오기
+
+처음 실행하는 DB나 위의 `bootstrap.sql`을 적용한 DB에는 WF-00·03·04·06의 업무 함수가 포함됩니다. 기존 업무 DB에 이번 변경분만 반영할 때는 아래 명령을 사용합니다.
+
+```powershell
+& $policyflowDocker compose exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d policyflow -f /policyflow-db/workflow.sql'
+```
+
+1. n8n의 같은 프로젝트에 `workspaces/WF-00_*.json`부터 `WF-06_*.json`까지 7개를 가져옵니다.
+2. WF-00의 시연 Webhook에 헤더 이름 `X-PolicyFlow-Key`로 Header Auth 자격 증명을 연결합니다. Telegram 트리거와 회신 노드에는 같은 기본 Telegram 자격 증명을 연결합니다.
+3. 각 Postgres 노드에 업무 역할별 자격 증명을 붙이고, WF-01·02·05의 OpenAI 노드에 OpenAI 자격 증명을 연결합니다. WF-04는 `X-API-Key`로 모의 API를 읽습니다.
+4. Execute Sub-workflow의 대상과 Error Workflow 설정을 가져온 워크플로우로 연결합니다. WF-05를 수동 실행해 정책을 활성화한 뒤 WF-06 → WF-02 → WF-03·04 → WF-01 → WF-00 순서로 게시합니다.
+5. 시연 헤더와 `actor`·`event_id`·`chatInput`이 있는 JSON을 `POST http://localhost:15678/webhook/policyflow-test`로 보내 신규 요청과 회신을 확인합니다.
+
+[노드별 연결·자격 증명](docs/06_파일_정리.md) · [시연 요청 예시](docs/04_워크플로우_상세.md) · [Bruno 테스트 재현](docs/05_테스트와_점검.md)
 
 ## 워크플로우 내보내기
 

@@ -1,0 +1,42 @@
+meta {
+  name: 신청 접수
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{n8nBase}}/webhook/policyflow-test
+  body: json
+  auth: none
+}
+
+headers {
+  X-PolicyFlow-Key: {{webhookKey}}
+}
+
+body:json {
+  {
+    "actor": "{{demoActor}}",
+    "event_id": "{{caseRun}}-apply",
+    "chatInput": "부모 칠순 신청할게요",
+    "birth_date": "1956-07-02"
+  }
+}
+
+script:pre-request {
+  bru.setVar("caseRun", "pf-" + Date.now() + "-" + Math.random().toString(16).slice(2, 8));
+}
+
+script:post-response {
+  const reply = res.getBody();
+  if (res.getStatus() === 200 && reply?.data?.claim_id) bru.setVar("claimId", reply.data.claim_id);
+}
+
+tests {
+  test("예상 응답 확인", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().status).to.equal("waiting_evidence");
+    expect(res.getBody().data.eligible_year).to.equal(2026);
+    expect(res.getBody().data.amount).to.equal(100000);
+  });
+}
