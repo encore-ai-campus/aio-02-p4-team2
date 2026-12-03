@@ -11,21 +11,6 @@
   },
   "nodes": [
     {
-      "parameters": {
-        "content": "승인 Markdown을 조항 단위로 적재합니다. PRD-02, PRD-06\n검증된 전체 배치를 저장한 뒤 활성 버전을 전환합니다.",
-        "width": 385,
-        "height": 115
-      },
-      "id": "63660000-0f00-4000-8000-000000000001",
-      "name": "적재 기준",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        0,
-        -180
-      ]
-    },
-    {
       "parameters": {},
       "id": "63660000-0f00-4000-8000-000000000002",
       "name": "수동 적재",
@@ -223,13 +208,14 @@
     },
     {
       "parameters": {
-        "jsCode": "const result = $input.first().json.result;\nif (result && ['active', 'staged', 'conflict'].includes(result.status)) return [{ json: result }];\nconst plan = $('정책별 반복').itemMatching(0).json;\nreturn [{ json: {\n  status: 'unavailable', code: 'policy_store_failed',\n  doc_id: plan.document?.doc_id, version: plan.document?.version, chunks: 0,\n} }];",
-        "mode": "runOnceForAllItems"
+        "mode": "raw",
+        "jsonOutput": "={{ ['active', 'staged', 'conflict'].includes($json.result?.status)\n  ? $json.result\n  : {\n      status: 'unavailable',\n      code: 'policy_store_failed',\n      doc_id: $('정책별 반복').item.json.document?.doc_id,\n      version: $('정책별 반복').item.json.document?.version,\n      chunks: 0\n    } }}",
+        "options": {}
       },
       "id": "63660000-0f00-4000-8000-000000000014",
       "name": "적재 결과 정리",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
       "position": [
         2200,
         120

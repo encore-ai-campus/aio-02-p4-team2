@@ -1,0 +1,27 @@
+meta {
+  name: 규정 답변과 출처
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{n8nBase}}/webhook/policyflow-rag
+  body: json
+  auth: none
+}
+
+headers {
+  X-PolicyFlow-Key: {{webhookKey}}
+}
+
+body:json {
+  {"chatInput":"자녀 첫돌 경조사비의 지급 금액과 신청 대상 연도는 어떻게 되나요?"}
+}
+
+tests {
+  test("HTTP 상태와 규정 출처 확인", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().status).to.equal("ok");
+    expect(res.getBody().evidence.length).to.be.greaterThan(0);
+  });
+}
