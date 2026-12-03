@@ -1,6 +1,20 @@
 BEGIN;
 SET LOCAL ROLE policyflow_owner;
 
+-- A separate index preserves existing OpenAI versions during KURE re-indexing.
+CREATE TABLE IF NOT EXISTS policyflow_vectors.kure_chunks (
+  LIKE policyflow_vectors.policy_chunks INCLUDING ALL,
+  FOREIGN KEY (doc_id, version) REFERENCES policyflow.policy_documents(doc_id, version)
+);
+GRANT SELECT ON policyflow_vectors.kure_chunks TO policyflow_search;
+GRANT SELECT, INSERT, DELETE ON policyflow_vectors.kure_chunks TO policyflow_ingest;
+
+CREATE OR REPLACE VIEW policyflow_vectors.indexed_policy_text WITH (security_invoker = true) AS
+SELECT doc_id, version, clause, part, text FROM policyflow_vectors.policy_chunks
+UNION
+SELECT doc_id, version, clause, part, text FROM policyflow_vectors.kure_chunks;
+GRANT SELECT ON policyflow_vectors.indexed_policy_text TO policyflow_ingest;
+
 CREATE OR REPLACE FUNCTION policyflow.replace_policy_document(p_doc jsonb, p_chunks jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -9,6 +23,8 @@ AS $$
 DECLARE
   doc_key text := p_doc->>'doc_id';
   revision text := p_doc->>'version';
+  source_model text := coalesce(p_doc->>'embedding_model', 'text-embedding-3-large');
+  target_table text;
   reference_date date;
   expected_count integer;
   saved_count integer;
@@ -23,8 +39,13 @@ BEGIN
     RAISE EXCEPTION 'MISSING_POLICY_CHUNKS';
   END IF;
 
+  target_table := CASE source_model WHEN 'text-embedding-3-large' THEN 'policy_chunks'
+    WHEN 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097' THEN 'kure_chunks' END;
+  IF target_table IS NULL THEN RAISE EXCEPTION 'UNKNOWN_EMBEDDING_MODEL'; END IF;
+
   PERFORM pg_advisory_xact_lock(hashtextextended(doc_key, 0));
-  SELECT value::date INTO STRICT reference_date FROM settings WHERE name = 'demo_business_date';
+  SELECT value::date INTO STRICT reference_date FROM settings WHERE name = CASE WHEN p_doc->>'legal_entity' = 'SME-01'
+    THEN 'gaonwork_simulation_date' ELSE 'demo_business_date' END;
   active_at_reference := reference_date BETWEEN (p_doc->>'effective_from')::date
     AND coalesce((p_doc->>'effective_to')::date, 'infinity'::date);
 
@@ -40,10 +61,10 @@ BEGIN
       'doc_id', doc_key, 'version', revision, 'chunks', 0);
   END IF;
 
-  SELECT count(*) INTO saved_count FROM policy_chunks WHERE doc_id = doc_key AND version = revision;
+  SELECT count(*) INTO saved_count FROM indexed_policy_text WHERE doc_id = doc_key AND version = revision;
   IF saved_count > 0 AND (
     saved_count <> expected_count OR EXISTS (
-      SELECT FROM policy_chunks c
+      SELECT FROM indexed_policy_text c
       WHERE c.doc_id = doc_key AND c.version = revision AND NOT EXISTS (
         SELECT FROM jsonb_array_elements(p_chunks) AS i
         WHERE i->>'clause' = c.clause AND (i->>'part')::integer = c.part AND i->>'text' = c.text
@@ -70,15 +91,17 @@ BEGIN
     approval_status = excluded.approval_status, legal_entity = excluded.legal_entity, audience = excluded.audience,
     category = excluded.category, source_ref = excluded.source_ref;
 
-  DELETE FROM policy_chunks WHERE doc_id = doc_key AND version = revision;
-  INSERT INTO policy_chunks (text, metadata, embedding)
-  SELECT i->>'text',
-    jsonb_build_object(
-      'doc_id', doc_key, 'version', revision, 'clause', i->>'clause', 'part', (i->>'part')::integer,
-      'embedding_model', 'text-embedding-3-large', 'tokens', i->'tokens'
-    ),
-    (i->>'embedding')::vector(1536)
-  FROM jsonb_array_elements(p_chunks) AS i;
+  EXECUTE format('DELETE FROM policyflow_vectors.%I WHERE doc_id = $1 AND version = $2', target_table)
+    USING doc_key, revision;
+  EXECUTE format($insert$
+    INSERT INTO policyflow_vectors.%I (text, metadata, embedding)
+    SELECT i->>'text', jsonb_build_object(
+      'doc_id', $1, 'version', $2, 'clause', i->>'clause', 'part', (i->>'part')::integer,
+      'embedding_model', $3, 'native_dimensions', $4, 'storage_dimensions', 1536, 'tokens', i->'tokens'
+    ), (i->>'embedding')::vector(1536)
+    FROM jsonb_array_elements($5) AS i
+  $insert$, target_table) USING doc_key, revision, source_model,
+    CASE WHEN target_table = 'kure_chunks' THEN 1024 ELSE 1536 END, p_chunks;
   GET DIAGNOSTICS saved_count = ROW_COUNT;
   IF saved_count <> expected_count THEN
     RAISE EXCEPTION 'POLICY_CHUNK_COUNT_MISMATCH';
@@ -160,6 +183,41 @@ AS $$
     )
   END FROM result CROSS JOIN version_conflict;
 $$;
+
+-- WF00 calls this KURE-only path. The prior five-argument OpenAI interface is independent.
+CREATE OR REPLACE FUNCTION policyflow.find_gaonwork_evidence(
+  query_vector public.vector, reference_date date, caller_entity text, caller_audience text, requested jsonb
+) RETURNS jsonb LANGUAGE sql STABLE
+SET search_path = pg_catalog, policyflow, policyflow_vectors, public AS $$
+  WITH visible AS MATERIALIZED (
+    SELECT d.doc_id, d.version, d.title, d.source_ref FROM policy_documents d
+    WHERE d.active AND d.approval_status = 'approved' AND d.legal_entity = caller_entity
+      AND caller_entity = 'SME-01' AND caller_audience = 'employee' AND d.audience = caller_audience
+      AND reference_date BETWEEN d.effective_from AND coalesce(d.effective_to,'infinity'::date)
+  ), candidates AS (
+    SELECT d.*, c.clause, c.part, c.text AS body, 1 - (c.embedding <=> query_vector) AS score,
+      d.doc_id || ':' || c.clause AS ref
+    FROM visible d JOIN kure_chunks c USING (doc_id,version)
+    WHERE c.metadata->>'embedding_model' = 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097'
+  ), unique_candidates AS (
+    SELECT DISTINCT ON (ref) * FROM candidates ORDER BY ref,score DESC,part
+  ), semantic AS (
+    SELECT * FROM unique_candidates ORDER BY score DESC,ref LIMIT 4
+  ), anchors AS (
+    SELECT * FROM unique_candidates WHERE requested ? ref
+  ), result AS (
+    SELECT coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY score DESC,ref) FROM semantic s),'[]') AS ranked,
+      coalesce((SELECT jsonb_agg(to_jsonb(a) ORDER BY score DESC,ref) FROM anchors a),'[]') AS evidence
+  )
+  -- A weak query can only reach the verifier when at least one source meets the semantic cutoff.
+  SELECT jsonb_build_object(
+    'status', CASE WHEN jsonb_array_length(evidence)>0 OR (ranked->0->>'score')::float >= 0.55
+                    THEN 'ok' ELSE 'no_evidence' END,
+    'evidence',evidence,'ranked',ranked
+  ) FROM result;
+$$;
+REVOKE ALL ON FUNCTION policyflow.find_gaonwork_evidence(public.vector,date,text,text,jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION policyflow.find_gaonwork_evidence(public.vector,date,text,text,jsonb) TO policyflow_search;
 
 REVOKE ALL ON FUNCTION policyflow.replace_policy_document(jsonb, jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION policyflow.find_policy_evidence(public.vector, date, text, text, text) FROM PUBLIC;

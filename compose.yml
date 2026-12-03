@@ -26,11 +26,35 @@ services:
       timeout: 5s
       retries: 20
 
+  embedding-kure:
+    build: ./embedding-service
+    restart: unless-stopped
+    volumes:
+      - kure_models:/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8090/health', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      start_period: 5m
+      retries: 30
+
   n8n:
     image: n8nio/n8n:2.43.7
+    entrypoint:
+      - tini
+      - --
+      - /bin/sh
+      - -ec
+      - |
+        N8N_WEBHOOK_URL="$$(node /opt/policyflow/n8n-webhook-url.cjs)"
+        export N8N_WEBHOOK_URL
+        exec /docker-entrypoint.sh "$$@"
+      - --
     restart: unless-stopped
     depends_on:
       db:
+        condition: service_healthy
+      embedding-kure:
         condition: service_healthy
     ports:
       - "127.0.0.1:${POLICYFLOW_N8N_PORT:-15678}:5678"
@@ -62,6 +86,7 @@ services:
     volumes:
       - n8n_data:/home/node/.n8n
       - ./data/policies:/data/policies:ro
+      - ./scripts/n8n-webhook-url.cjs:/opt/policyflow/n8n-webhook-url.cjs:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5678/healthz/readiness').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 5s
@@ -91,3 +116,4 @@ volumes:
   n8n_data:
   db_data:
   mock_data:
+  kure_models:

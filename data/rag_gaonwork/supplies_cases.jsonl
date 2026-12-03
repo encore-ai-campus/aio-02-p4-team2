@@ -1,0 +1,5 @@
+{"id":"supplies-out-of-stock","question":"탕비실 커피가 다 떨어졌어","verdict":"ok","scope":"SME-01","as_of":"2027-01-01","audience":"employee","gold":["gaonwork_work_support@v1.0-sim:제5조"],"facts":["간식·음료","총무","공용 예산"]}
+{"id":"supplies-personal-charge","question":"제가 마신 커피값도 회사에 청구돼요?","verdict":"no_evidence","scope":"SME-01","as_of":"2027-01-01","audience":"employee","gold":[],"facts":[]}
+{"id":"supplies-actual-stock","question":"지금 3층 탕비실에 커피 있어? 보충 끝났어?","verdict":"no_evidence","scope":"SME-01","as_of":"2027-01-01","audience":"employee","gold":[],"facts":[]}
+{"id":"supplies-ambiguous-coffee","question":"커피가 부족해","verdict":"clarify","scope":"SME-01","as_of":"2027-01-01","audience":"employee","gold":[],"facts":[]}
+{"id":"supplies-beans-refill","question":"탕비실 원두가 똑 떨어졌는데 어디에 얘기해요?","verdict":"ok","scope":"SME-01","as_of":"2027-01-01","audience":"employee","gold":["gaonwork_work_support@v1.0-sim:제5조"],"facts":["간식·음료","총무","공용 예산"]}

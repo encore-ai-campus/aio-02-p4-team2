@@ -19,6 +19,7 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO settings (name, value) VALUES
   ('demo_business_date', '2026-12-01'),
+  ('gaonwork_simulation_date', '2027-01-01'),
   ('max_reasks', '2'),
   ('max_resubmissions', '2'),
   ('max_api_attempts', '3'),

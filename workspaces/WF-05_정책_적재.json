@@ -115,12 +115,11 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://api.openai.com/v1/embeddings",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "openAiApi",
+        "url": "http://embedding-kure:8090/v1/embeddings",
+        "authentication": "none",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: 'text-embedding-3-large', dimensions: 1536, input: $json.chunks.map(chunk => chunk.text) }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097', dimensions: 1536, input: $json.chunks.map(chunk => chunk.text) }) }}",
         "options": {
           "response": {
             "response": {
@@ -144,7 +143,7 @@
     },
     {
       "parameters": {
-        "jsCode": "function normalizeVector(vector) {\n  if (!Array.isArray(vector) || vector.length !== 1536 ||\n      vector.some((entry) => typeof entry !== 'number' || !Number.isFinite(entry))) return null;\n  const length = Math.hypot(...vector);\n  if (!Number.isFinite(length) || length === 0) return null;\n  return vector.map((entry) => entry / length);\n}\nconst plan = $('정책별 반복').itemMatching(0).json;\nconst http = $input.first().json;\nconst fail = (code) => [{ json: {\n  status: 'unavailable', code, doc_id: plan.document.doc_id, version: plan.document.version, chunks: 0,\n} }];\n\nif (http.statusCode !== 200) return fail(typeof http.statusCode === 'number' ? 'embedding_http_' + http.statusCode : 'embedding_transport');\nif (http.body?.model !== 'text-embedding-3-large') return fail('embedding_model_mismatch');\nconst entries = http.body.data;\nif (!Array.isArray(entries) || entries.length !== plan.chunks.length) return fail('embedding_count_mismatch');\nconst vectors = new Map();\nfor (const entry of entries) {\n  const { index, embedding } = entry ?? {};\n  const vector = normalizeVector(embedding);\n  if (!vector || !Number.isInteger(index) || index < 0 || index >= plan.chunks.length || vectors.has(index)) {\n    return fail('embedding_invalid');\n  }\n  vectors.set(index, vector);\n}\nreturn [{ json: {\n  status: 'ready', document: plan.document,\n  vectors: plan.chunks.map((chunk, index) => ({ ...chunk, embedding: vectors.get(index) })),\n} }];",
+        "jsCode": "function normalizeVector(vector) {\n  if (!Array.isArray(vector) || vector.length !== 1536 ||\n      vector.some((entry) => typeof entry !== 'number' || !Number.isFinite(entry))) return null;\n  if (vector.slice(1024).some(entry => entry !== 0)) return null;\n  const length = Math.hypot(...vector);\n  if (!Number.isFinite(length) || length === 0) return null;\n  return vector.map((entry) => entry / length);\n}\nconst plan = $('정책별 반복').itemMatching(0).json;\nconst http = $input.first().json;\nconst fail = (code) => [{ json: {\n  status: 'unavailable', code, doc_id: plan.document.doc_id, version: plan.document.version, chunks: 0,\n} }];\n\nif (http.statusCode !== 200) return fail(typeof http.statusCode === 'number' ? 'embedding_http_' + http.statusCode : 'embedding_transport');\nif (http.body?.model !== 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097') return fail('embedding_model_mismatch');\nconst entries = http.body.data;\nif (!Array.isArray(entries) || entries.length !== plan.chunks.length) return fail('embedding_count_mismatch');\nconst vectors = new Map();\nfor (const entry of entries) {\n  const { index, embedding } = entry ?? {};\n  const vector = normalizeVector(embedding);\n  if (!vector || !Number.isInteger(index) || index < 0 || index >= plan.chunks.length || vectors.has(index)) {\n    return fail('embedding_invalid');\n  }\n  vectors.set(index, vector);\n}\nreturn [{ json: {\n  status: 'ready', document: { ...plan.document, embedding_model: 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097' },\n  vectors: plan.chunks.map((chunk, index) => ({ ...chunk, embedding: vectors.get(index) })),\n} }];",
         "mode": "runOnceForAllItems"
       },
       "id": "63660000-0f00-4000-8000-000000000010",

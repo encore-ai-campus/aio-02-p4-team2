@@ -1,0 +1,36 @@
+{
+  "runtime": "actual Docker CPU, cached pinned model, prewarmed startup",
+  "health": {
+    "status": "ok",
+    "model": "kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097",
+    "revision": "713cb98d202144a8b153da9fe023a4304a7fd097",
+    "native_dimensions": 1024,
+    "dimensions": 1536
+  },
+  "ready_after_run_ms_poll_upper_bound": 16338,
+  "requests": [
+    {
+      "input_index": 47,
+      "http_status": 200,
+      "embedding_request_ms": 228.847,
+      "cosine_to_host_same_model": 0.9999999999996383
+    },
+    {
+      "input_index": 61,
+      "http_status": 200,
+      "embedding_request_ms": 158.982,
+      "cosine_to_host_same_model": 0.9999999999997093
+    },
+    {
+      "input_index": 63,
+      "http_status": 200,
+      "embedding_request_ms": 162.908,
+      "cosine_to_host_same_model": 0.999999999999736
+    }
+  ],
+  "malformed_statuses": [
+    400,
+    400,
+    400
+  ]
+}
