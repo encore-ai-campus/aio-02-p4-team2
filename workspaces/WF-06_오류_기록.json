@@ -1,0 +1,97 @@
+{
+  "id": "PolicyFlowError1",
+  "name": "WF-06 오류 기록",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  },
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "71160100-0000-4000-8000-000000000002",
+      "name": "자동 실행 오류",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const payload = $input.first().json;\nconst id = String(payload.execution?.id ?? '');\nconst flowId = String(payload.workflow?.id ?? '');\nif (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !/^[A-Za-z0-9_-]{1,64}$/.test(flowId)) return [];\nreturn [{ json: { execution_id: id, workflow_id: flowId } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000003",
+      "name": "오류 식별자 검사",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT policyflow.record_workflow_fault($1::text,$2::text) AS result;",
+        "options": {
+          "queryReplacement": "={{ [$json.execution_id, $json.workflow_id] }}"
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000004",
+      "name": "업무 오류 기록",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## 오류 기록\n오류 실행의 식별자를 확인하고 오류 코드를 기록합니다.",
+        "width": 502,
+        "height": 276,
+        "color": 3
+      },
+      "id": "2d98d2df-376c-4af0-8fb4-c6dbbb1da91a",
+      "name": "설명 · 오류 기록",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -190
+      ]
+    }
+  ],
+  "connections": {
+    "자동 실행 오류": {
+      "main": [
+        [
+          {
+            "node": "오류 식별자 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "오류 식별자 검사": {
+      "main": [
+        [
+          {
+            "node": "업무 오류 기록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

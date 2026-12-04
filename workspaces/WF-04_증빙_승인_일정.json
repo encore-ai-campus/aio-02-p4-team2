@@ -1,0 +1,280 @@
+{
+  "id": "PolicyFlowBStatus",
+  "name": "WF-04 서브 · 증빙·승인·지급 일정",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "71160100-0000-4000-8000-000000000002",
+      "name": "상태 조회 요청",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const input = $input.first().json;\nconst claim = input.invalid_claim_id ? null : input.claim_id ?? input.recent_claim_id ?? null;\nreturn [{ json: { request_id: input.request_id, sessionId: input.sessionId, claim_id: claim, observation: null } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000003",
+      "name": "신청번호 확인",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT policyflow.follow_claim($1::uuid,$2::text,$3::uuid,$4::text,$5::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [$json.request_id, $json.sessionId, $json.claim_id ?? null, String($execution.id), $json.observation ? JSON.stringify($json.observation) : null] }}"
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000004",
+      "name": "상태 검증과 다음 단계",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const result = $input.first().json.result;\nconst paths = { evidence: '/evidence?claim_id=', decision: '/hr/decisions?claim_id=', schedule: '/expense-calendar?month=' };\nif (!result || !['fetch', 'retry'].includes(result.route) || !Object.hasOwn(paths, result.operation)) {\n  return [{ json: { route: 'done', result } }];\n}\nconst argument = result.operation === 'schedule' ? result.month : result.claim_id;\nreturn [{ json: { ...result, started_ms: Date.now(),\n  url: 'http://mock-api:8000' + paths[result.operation] + encodeURIComponent(argument),\n  delay_seconds: Math.min(4, (2 ** Math.max(0, result.attempt - 2)) + Math.random()),\n} }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000005",
+      "name": "다음 API 조회",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 3,
+        "output": "={{ $json.route === 'fetch' ? 0 : $json.route === 'retry' ? 1 : 2 }}"
+      },
+      "id": "71160100-0000-4000-8000-000000000006",
+      "name": "조회 분기",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $json.delay_seconds }}",
+        "unit": "seconds"
+      },
+      "id": "71160100-0000-4000-8000-000000000007",
+      "name": "간격을 두고 재시도",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        200
+      ],
+      "webhookId": "010956b8-f3e1-46fe-ab8f-c07e4d09f3f1"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 4000
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000008",
+      "name": "모의 API 조회",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const request = $('다음 API 조회').itemMatching(0).json;\nconst response = $input.first().json;\nconst actual = response.body ?? {};\nconst keep = ['mock','claim_id','event_id','received','attachment_ok','decision','approved_at','reason_code','month','status','pay_date'];\nconst body = Object.fromEntries(keep.filter((field) => Object.hasOwn(actual,field)).map((field) => [field,actual[field]]));\nreturn [{ json: {\n  request_id: request.request_id, sessionId: request.sessionId, claim_id: request.claim_id,\n  observation: { operation: request.operation, attempt: request.attempt,\n    http_status: Number.isInteger(response.statusCode) ? response.statusCode : 0,\n    duration_ms: Math.max(0, Date.now() - request.started_ms), body },\n} }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000009",
+      "name": "응답 필드만 전달",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const result = $input.first().json.result;\nreturn [{ json: result ?? { status: 'unavailable', code: 'claim_status_failed', end_reason: 'needs_info',\n  reply: '신청 상태를 확인할 수 없습니다.', data: {}, evidence: [] } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000010",
+      "name": "상태 계약 반환",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 증빙·결정·지급 일정\n같은 세션의 신청에 모의 API 결과를 반영하고 실패를 기록합니다.",
+        "width": 502,
+        "height": 276,
+        "color": 5
+      },
+      "id": "030c8848-91f5-4bf9-b656-40b4a7c59c2e",
+      "name": "설명 · 증빙·결정·지급 일정",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -190
+      ]
+    }
+  ],
+  "connections": {
+    "상태 조회 요청": {
+      "main": [
+        [
+          {
+            "node": "신청번호 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "신청번호 확인": {
+      "main": [
+        [
+          {
+            "node": "상태 검증과 다음 단계",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "상태 검증과 다음 단계": {
+      "main": [
+        [
+          {
+            "node": "다음 API 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "다음 API 조회": {
+      "main": [
+        [
+          {
+            "node": "조회 분기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "조회 분기": {
+      "main": [
+        [
+          {
+            "node": "모의 API 조회",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "간격을 두고 재시도",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "상태 계약 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "모의 API 조회": {
+      "main": [
+        [
+          {
+            "node": "응답 필드만 전달",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "응답 필드만 전달": {
+      "main": [
+        [
+          {
+            "node": "상태 검증과 다음 단계",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "간격을 두고 재시도": {
+      "main": [
+        [
+          {
+            "node": "모의 API 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "PolicyFlowError1"
+  }
+}

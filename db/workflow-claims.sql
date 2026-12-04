@@ -42,6 +42,7 @@ BEGIN
       INSERT INTO claim_events(event_id,claim_id,request_id,execution_id,stage,result,error_code)
       VALUES ('api:'||request_key||':'||operation||':'||coalesce(observation->>'attempt','0'),
         item.claim_id,request_key,run_id,operation,'failed',error_code) ON CONFLICT DO NOTHING;
+      PERFORM record_safe_failure(run_id,operation,error_code,coalesce((observation->>'duration_ms')::integer,0));
       retrying := coalesce(api_code=0 OR api_code=429 OR api_code BETWEEN 500 AND 599,false);
       IF NOT retrying THEN
         reply := claim_message(item);

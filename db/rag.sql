@@ -29,6 +29,8 @@ DECLARE
   expected_count integer;
   saved_count integer;
   active_at_reference boolean;
+  superseded boolean;
+  revision_number numeric[] := string_to_array(substring(revision FROM '^[vV]?([0-9]+(?:\.[0-9]+)*)(?:[-+][a-zA-Z0-9_.+-]+)?$'), '.')::numeric[];
 BEGIN
   IF doc_key IS NULL OR revision IS NULL OR p_doc->>'approval_status' IS DISTINCT FROM 'approved'
      OR jsonb_typeof(p_chunks) IS DISTINCT FROM 'array' THEN
@@ -48,6 +50,19 @@ BEGIN
     THEN 'gaonwork_simulation_date' ELSE 'demo_business_date' END;
   active_at_reference := reference_date BETWEEN (p_doc->>'effective_from')::date
     AND coalesce((p_doc->>'effective_to')::date, 'infinity'::date);
+
+  -- An approved older file can be indexed again while the latest approved revision stays active.
+  SELECT EXISTS (
+    SELECT FROM policy_documents current_doc
+    CROSS JOIN LATERAL (VALUES (string_to_array(
+      substring(current_doc.version FROM '^[vV]?([0-9]+(?:\.[0-9]+)*)(?:[-+][a-zA-Z0-9_.+-]+)?$'),
+      '.')::numeric[])) current_revision(version_number)
+    WHERE current_doc.doc_id = doc_key AND current_doc.active AND current_doc.version <> revision
+      AND (current_doc.effective_from > (p_doc->>'effective_from')::date
+        OR current_revision.version_number > revision_number
+        OR (current_doc.effective_from = (p_doc->>'effective_from')::date
+            AND NOT coalesce(current_revision.version_number < revision_number, false)))
+  ) INTO superseded;
 
   IF EXISTS (
     SELECT FROM policy_rules previous WHERE previous.policy_id = doc_key
@@ -97,7 +112,7 @@ BEGIN
     INSERT INTO policyflow_vectors.%I (text, metadata, embedding)
     SELECT i->>'text', jsonb_build_object(
       'doc_id', $1, 'version', $2, 'clause', i->>'clause', 'part', (i->>'part')::integer,
-      'embedding_model', $3, 'native_dimensions', $4, 'storage_dimensions', 1536, 'tokens', i->'tokens'
+      'embedding_model', $3, 'native_dimensions', $4, 'storage_dimensions', 1536, 'tokens', i->'tokens', 'display_text', i->'display_text'
     ), (i->>'embedding')::vector(1536)
     FROM jsonb_array_elements($5) AS i
   $insert$, target_table) USING doc_key, revision, source_model,
@@ -107,15 +122,16 @@ BEGIN
     RAISE EXCEPTION 'POLICY_CHUNK_COUNT_MISMATCH';
   END IF;
 
-  IF active_at_reference THEN
+  IF active_at_reference AND NOT superseded THEN
     UPDATE policy_documents SET active = false
     WHERE doc_id = doc_key AND version <> revision AND active;
     UPDATE policy_documents SET active = true, activated_at = coalesce(activated_at, now())
     WHERE doc_id = doc_key AND version = revision;
   END IF;
 
-  RETURN jsonb_build_object('status', CASE WHEN active_at_reference THEN 'active' ELSE 'staged' END,
-    'doc_id', doc_key, 'version', revision, 'chunks', saved_count);
+  RETURN jsonb_build_object('status', CASE WHEN active_at_reference AND NOT superseded THEN 'active' ELSE 'staged' END,
+    'doc_id', doc_key, 'version', revision, 'chunks', saved_count)
+    || CASE WHEN active_at_reference AND superseded THEN '{"code":"superseded_revision"}'::jsonb ELSE '{}'::jsonb END;
 END;
 $$;
 
@@ -203,11 +219,26 @@ SET search_path = pg_catalog, policyflow, policyflow_vectors, public AS $$
     SELECT DISTINCT ON (ref) * FROM candidates ORDER BY ref,score DESC,part
   ), semantic AS (
     SELECT * FROM unique_candidates ORDER BY score DESC,ref LIMIT 4
-  ), anchors AS (
-    SELECT * FROM unique_candidates WHERE requested ? ref
+  ), selected AS (
+    SELECT * FROM semantic
+    UNION ALL
+    SELECT * FROM unique_candidates u WHERE requested ? u.ref AND NOT EXISTS (SELECT FROM semantic s WHERE s.ref = u.ref)
+  ), expanded AS (
+    -- Rank by the best chunk, then return the original clause in document order.
+    SELECT s.doc_id, s.version, s.title, s.source_ref, s.clause, s.part,
+      clause_text.body, s.score, s.ref
+    FROM selected s CROSS JOIN LATERAL (
+      SELECT string_agg(coalesce(c.metadata->>'display_text',
+        CASE WHEN c.part = 1 THEN c.text ELSE E'\n' || substr(c.text, strpos(c.text, E'\n') + 1) END),
+        '' ORDER BY c.part) AS body
+      FROM kure_chunks c
+      WHERE (c.doc_id, c.version, c.clause) = (s.doc_id, s.version, s.clause)
+        AND c.metadata->>'embedding_model' = 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097'
+    ) clause_text
   ), result AS (
-    SELECT coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY score DESC,ref) FROM semantic s),'[]') AS ranked,
-      coalesce((SELECT jsonb_agg(to_jsonb(a) ORDER BY score DESC,ref) FROM anchors a),'[]') AS evidence
+    SELECT coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.score DESC,s.ref)
+      FROM expanded s JOIN semantic ranked_row USING (ref)),'[]') AS ranked,
+      coalesce((SELECT jsonb_agg(to_jsonb(a) ORDER BY score DESC,ref) FROM expanded a WHERE requested ? ref),'[]') AS evidence
   )
   -- A weak query can only reach the verifier when at least one source meets the semantic cutoff.
   SELECT jsonb_build_object(

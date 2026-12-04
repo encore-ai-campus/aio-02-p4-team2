@@ -112,8 +112,27 @@ services:
       timeout: 4s
       retries: 10
 
+  ngrok:
+    image: ngrok/ngrok:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    depends_on:
+      n8n:
+        condition: service_healthy
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:-}
+    command:
+      - http
+      - n8n:5678
+      - --traffic-policy-file=/etc/ngrok/traffic-policy.yml
+      - --inspect=false
+      - --log=stdout
+    volumes:
+      - ./ngrok/traffic-policy.yml:/etc/ngrok/traffic-policy.yml:ro
+
 volumes:
   n8n_data:
   db_data:
   mock_data:
+
   kure_models:
