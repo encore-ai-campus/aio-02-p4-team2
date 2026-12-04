@@ -27,6 +27,7 @@ FAULTS = {"401", "403", "429", "500", "503", "timeout", "undecided"}
 REJECTION_REASONS = {
     "evidence_unverifiable": "모의 증빙을 확인할 수 없습니다.",
     "policy_not_met": "시연용 지급 규정에 맞지 않습니다.",
+    "review_rejected": "인사팀이 시연 신청을 반려했습니다.",
 }
 MAX_BODY_BYTES = 8192
 TIMEOUT_SECONDS = 6

@@ -1,9 +1,9 @@
-# Telegram 웹훅 경로만 n8n으로 전달합니다. 편집기와 다른 웹훅은 외부에서 404입니다.
+# Telegram 웹훅과 서명된 승인 버튼 경로만 n8n으로 전달합니다.
 # 경로의 ID는 WF-00 `Telegram Trigger` 노드의 webhookId입니다. 노드를 새로 만들면 함께 바꿉니다.
 on_http_request:
   - name: telegram-only
     expressions:
-      - "!(req.method == 'POST' && req.url.path.matches('^/webhook(-test)?/791a24d3-1a37-4561-83f9-4030db5d60e4/webhook$'))"
+      - "!((req.method == 'POST' && req.url.path.matches('^/webhook(-test)?/791a24d3-1a37-4561-83f9-4030db5d60e4/webhook$')) || (req.method == 'GET' && req.url.path.matches('^/webhook-waiting/[0-9]+/ad4578fa-72db-4303-9d96-1442bf338104$')))"
     actions:
       - type: custom-response
         config:

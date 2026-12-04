@@ -226,8 +226,8 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
-        500,
-        650
+        512,
+        400
       ],
       "onError": "continueRegularOutput"
     },
@@ -241,8 +241,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2800,
-        560
+        1980,
+        208
       ]
     },
     {
@@ -289,8 +289,8 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        380,
-        470
+        384,
+        224
       ]
     },
     {
@@ -303,7 +303,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1950,
+        1760,
         0
       ]
     }
