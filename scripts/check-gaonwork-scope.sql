@@ -8,7 +8,7 @@ WITH trials(label,entity,audience,asof,allowed) AS (
          ('other_audience','SME-01','external',date '2027-01-01',false),
          ('before_effective','SME-01','employee',date '2026-12-31',false)
 ), real_vector AS (
-  SELECT embedding FROM policyflow_vectors.kure_chunks WHERE doc_id='gaonwork_admin' AND clause='제1조' LIMIT 1
+  SELECT embedding FROM policyflow_vectors.policy_chunks WHERE doc_id='gaonwork_admin' AND clause='제1조' LIMIT 1
 ), replies AS (
   SELECT label, allowed, policyflow.find_gaonwork_evidence(
     embedding, asof, entity, audience, '["gaonwork_admin:제1조"]'::jsonb

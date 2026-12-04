@@ -79,7 +79,16 @@ for (const match of request.query.matchAll(/(?:^|[\s,·/("'“])([가-힣A-Za-z0
 }
 const qualifiers = /시간당|분당|가구당|인당|건당|월별|일할|비례|처리완료|무상|무료|보증기간|몇퍼센트/gu;
 for (const m of request.query.matchAll(qualifiers)) kinds.push({word:m[0],index:m.index});
-const sources = rowsUsed.map(row=>canonical(row.title+' '+row.body)).join('\n');
+// These labels identify the benefit covered by an approved clause.
+// They are only aliases for the selected clause, so unrelated costs still require support.
+const clauseLabels = {
+  'gaonwork_learning:제3조': '교육비',
+  'gaonwork_partners:제3조': '활동비',
+};
+const sources = rowsUsed.map(row => {
+  const label = clauseLabels[row.doc_id + ':' + row.clause] ?? '';
+  return canonical(row.title + ' ' + row.body + ' ' + label);
+}).join('\n');
 // Ask which object or benefit the employee wants generated, received, charged or accrued.
 // Extract surface nouns from grammatical relations, independent of the topic/category vocabulary.
 const forms = [

@@ -1,13 +1,14 @@
 {
   "id": "PolicyRagIngest1",
-  "name": "WF-05 정책 적재",
+  "name": "WF-05 수동 · 정책 적재",
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "saveDataSuccessExecution": "none",
-    "saveDataErrorExecution": "none",
-    "saveManualExecutions": false,
-    "saveExecutionProgress": false
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "PolicyFlowError1"
   },
   "nodes": [
     {
@@ -54,7 +55,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const { getEncoding } = require('js-tiktoken');\nconst { parseDocument } = require('yaml');\n\nconst encoder = getEncoding('cl100k_base');\nconst countTokens = (text) => encoder.encode(text, [], []).length;\nconst target = 350;\nconst maxTokens = 600;\nconst maxOverlap = 60;\nconst files = $('정책 파일 읽기').all();\nconst fields = ['doc_id', 'title', 'version', 'effective_from', 'effective_to',\n  'approval_status', 'legal_entity', 'audience', 'category'];\nconst personalFormat = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|\\b\\d{6}[- ]?[1-8]\\d{6}\\b|(?:\\+82[- ]?)?0?1[016789][- ]?\\d{3,4}[- ]?\\d{4}\\b/i;\nconst skipCodes = new Set(['invalid_metadata', 'unapproved', 'personal_data_pattern',\n  'missing_clauses', 'duplicate_clause', 'chunk_limit', 'invalid_file']);\n\nfunction fail(code) {\n  throw new Error(code);\n}\n\nfunction isDate(value) {\n  if (typeof value !== 'string' || !/^[1-9]\\d{3}-\\d{2}-\\d{2}$/.test(value)) return false;\n  const date = new Date(value + 'T00:00:00Z');\n  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;\n}\n\nfunction parsePolicy(text, fileName) {\n  if (typeof text !== 'string' || !fileName || !/^[^\\\\/]+\\.md$/i.test(fileName)) fail('invalid_file');\n  const normalized = text.replace(/^\\uFEFF/, '').replace(/\\r\\n?/g, '\\n');\n  const front = normalized.match(/^---[ \\t]*\\n([\\s\\S]+?)\\n---[ \\t]*(?:\\n|$)/);\n  if (!front) fail('invalid_metadata');\n\n  const parsed = parseDocument(front[1], { uniqueKeys: true, logLevel: 'silent' });\n  if (parsed.errors.length) fail('invalid_metadata');\n  const metadata = parsed.toJS({ maxAliasCount: 0 });\n  if (!metadata || typeof metadata !== 'object' || fields.some((field) => !Object.hasOwn(metadata, field))) {\n    fail('invalid_metadata');\n  }\n  const doc = Object.fromEntries(fields.map((field) => [field, metadata[field]]));\n  const keys = ['doc_id', 'version', 'legal_entity', 'audience', 'category'];\n  if (keys.some((key) => typeof doc[key] !== 'string' || !/^[a-zA-Z0-9_.-]{1,96}$/.test(doc[key])) ||\n      typeof doc.title !== 'string' || !doc.title.trim() || countTokens(doc.title) > 100 ||\n      !isDate(doc.effective_from) ||\n      (doc.effective_to !== null && (!isDate(doc.effective_to) || doc.effective_to < doc.effective_from))) {\n    fail('invalid_metadata');\n  }\n  if (doc.approval_status !== 'approved') fail('unapproved');\n\n  const markdown = normalized.slice(front[0].length);\n  if (personalFormat.test(markdown) || personalFormat.test(doc.title) || personalFormat.test(fileName)) {\n    fail('personal_data_pattern');\n  }\n  return { doc: { ...doc, source_ref: 'data/policies/' + fileName }, markdown };\n}\n\nfunction fitLength(chars, accepts) {\n  let low = 0;\n  let high = chars.length;\n  while (low < high) {\n    const midway = Math.ceil((low + high) / 2);\n    if (accepts(midway)) low = midway;\n    else high = midway - 1;\n  }\n  return low;\n}\n\nfunction previousOverlap(text) {\n  const chars = Array.from(text);\n  const length = fitLength(chars, (size) => countTokens(chars.slice(chars.length - size).join('')) <= maxOverlap);\n  return chars.slice(chars.length - length).join('');\n}\n\nfunction splitClause(heading, body, clause) {\n  const prefix = heading + '\\n\\n';\n  if (!body || countTokens(prefix) >= target - maxOverlap) fail('chunk_limit');\n  const whole = prefix + body;\n  if (countTokens(whole) <= target) {\n    return [{ clause, part: 1, text: whole, tokens: countTokens(whole), overlap_tokens: 0 }];\n  }\n\n  let remaining = body;\n  let overlap = '';\n  const chunks = [];\n  while (remaining) {\n    const chars = Array.from(remaining);\n    const repeated = overlap ? overlap + '\\n' : '';\n    const accepted = (size) => countTokens(prefix + repeated + chars.slice(0, size).join('')) <= target;\n    let cut = fitLength(chars, accepted);\n    if (cut === 0) fail('chunk_limit');\n    if (cut < chars.length) {\n      const window = chars.slice(0, cut).join('');\n      const boundaries = [...window.matchAll(/\\n\\n|\\n|[.!?。]\\s/g)];\n      const last = boundaries.at(-1);\n      if (last && last.index >= window.length * 0.68) {\n        cut = Array.from(window.slice(0, last.index + last[0].length)).length;\n      }\n    }\n\n    const segment = chars.slice(0, cut).join('');\n    const text = prefix + repeated + segment;\n    const tokens = countTokens(text);\n    const overlapTokens = countTokens(overlap);\n    if (!segment.trim() || tokens > maxTokens || overlapTokens > maxOverlap) fail('chunk_limit');\n    chunks.push({ clause, part: chunks.length + 1, text, tokens, overlap_tokens: overlapTokens });\n    remaining = chars.slice(cut).join('').trimStart();\n    overlap = previousOverlap(segment);\n  }\n  return chunks;\n}\n\nconst plans = $input.all().map((item, index) => {\n  try {\n    const { doc, markdown } = parsePolicy(item.json.markdown, files[index]?.binary?.data?.fileName);\n    const headings = [...markdown.matchAll(/^##[ \\t]+(.+?)[ \\t]*$/gm)];\n    if (headings.length === 0) fail('missing_clauses');\n    const seen = new Set();\n    const chunks = headings.flatMap((heading, sectionIndex) => {\n      const name = heading[1].trim();\n      const clause = name.match(/^제\\s*\\d+\\s*조/)?.[0].replace(/\\s+/g, '') ?? name;\n      if (seen.has(clause)) fail('duplicate_clause');\n      seen.add(clause);\n      const body = markdown.slice(heading.index + heading[0].length, headings[sectionIndex + 1]?.index).trim();\n      return splitClause(name, body, clause);\n    });\n    return { status: 'ready', document: doc, chunks };\n  } catch (error) {\n    const code = skipCodes.has(error.message) ? error.message : 'invalid_metadata';\n    return { status: 'skipped', code, chunks: 0 };\n  }\n});\n\nconst occurrences = new Map();\nfor (const plan of plans) {\n  if (plan.status === 'ready') {\n    const id = plan.document.doc_id;\n    occurrences.set(id, (occurrences.get(id) ?? 0) + 1);\n  }\n}\nreturn plans.map((plan, index) => ({\n  json: plan.status === 'ready' && occurrences.get(plan.document.doc_id) > 1\n    ? { status: 'skipped', doc_id: plan.document.doc_id, code: 'duplicate_document', chunks: 0 }\n    : plan,\n  pairedItem: { item: index },\n}));",
+        "jsCode": "const { getEncoding } = require('js-tiktoken');\nconst { parseDocument } = require('yaml');\n\nconst encoder = getEncoding('cl100k_base');\nconst countTokens = (text) => encoder.encode(text, [], []).length;\nconst target = 350;\nconst maxTokens = 600;\nconst maxOverlap = 60;\nconst files = $('정책 파일 읽기').all();\nconst fields = ['doc_id', 'title', 'version', 'effective_from', 'effective_to',\n  'approval_status', 'legal_entity', 'audience', 'category'];\nconst personalFormat = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|\\b\\d{6}[- ]?[1-8]\\d{6}\\b|(?:\\+82[- ]?)?0?1[016789][- ]?\\d{3,4}[- ]?\\d{4}\\b/i;\nconst skipCodes = new Set(['invalid_metadata', 'unapproved', 'personal_data_pattern',\n  'missing_clauses', 'duplicate_clause', 'chunk_limit', 'invalid_file']);\n\nfunction fail(code) {\n  throw new Error(code);\n}\n\nfunction isDate(value) {\n  if (typeof value !== 'string' || !/^[1-9]\\d{3}-\\d{2}-\\d{2}$/.test(value)) return false;\n  const date = new Date(value + 'T00:00:00Z');\n  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;\n}\n\nfunction parsePolicy(text, fileName) {\n  if (typeof text !== 'string' || !fileName || !/^[^\\\\/]+\\.md$/i.test(fileName)) fail('invalid_file');\n  const normalized = text.replace(/^\\uFEFF/, '').replace(/\\r\\n?/g, '\\n');\n  const front = normalized.match(/^---[ \\t]*\\n([\\s\\S]+?)\\n---[ \\t]*(?:\\n|$)/);\n  if (!front) fail('invalid_metadata');\n\n  const parsed = parseDocument(front[1], { uniqueKeys: true, logLevel: 'silent' });\n  if (parsed.errors.length) fail('invalid_metadata');\n  const metadata = parsed.toJS({ maxAliasCount: 0 });\n  if (!metadata || typeof metadata !== 'object' || fields.some((field) => !Object.hasOwn(metadata, field))) {\n    fail('invalid_metadata');\n  }\n  const doc = Object.fromEntries(fields.map((field) => [field, metadata[field]]));\n  const keys = ['doc_id', 'version', 'legal_entity', 'audience', 'category'];\n  if (keys.some((key) => typeof doc[key] !== 'string' || !/^[a-zA-Z0-9_.-]{1,96}$/.test(doc[key])) ||\n      typeof doc.title !== 'string' || !doc.title.trim() || countTokens(doc.title) > 100 ||\n      !isDate(doc.effective_from) ||\n      (doc.effective_to !== null && (!isDate(doc.effective_to) || doc.effective_to < doc.effective_from))) {\n    fail('invalid_metadata');\n  }\n  if (doc.approval_status !== 'approved') fail('unapproved');\n\n  const markdown = normalized.slice(front[0].length);\n  if (personalFormat.test(markdown) || personalFormat.test(doc.title) || personalFormat.test(fileName)) {\n    fail('personal_data_pattern');\n  }\n  return { doc: { ...doc, source_ref: 'data/policies/' + fileName }, markdown };\n}\n\nfunction fitLength(chars, accepts) {\n  let low = 0;\n  let high = chars.length;\n  while (low < high) {\n    const midway = Math.ceil((low + high) / 2);\n    if (accepts(midway)) low = midway;\n    else high = midway - 1;\n  }\n  return low;\n}\n\nfunction previousOverlap(text) {\n  const chars = Array.from(text);\n  const length = fitLength(chars, (size) => countTokens(chars.slice(chars.length - size).join('')) <= maxOverlap);\n  return chars.slice(chars.length - length).join('');\n}\n\nfunction splitClause(heading, body, clause) {\n  const prefix = heading + '\\n\\n';\n  if (!body || countTokens(prefix) >= target - maxOverlap) fail('chunk_limit');\n  const whole = prefix + body;\n  if (countTokens(whole) <= target) {\n    return [{ clause, part: 1, text: whole, tokens: countTokens(whole), overlap_tokens: 0 }];\n  }\n\n  let remaining = body;\n  let overlap = '';\n  const chunks = [];\n  while (remaining) {\n    const chars = Array.from(remaining);\n    const repeated = overlap ? overlap + '\\n' : '';\n    const accepted = (size) => countTokens(prefix + repeated + chars.slice(0, size).join('')) <= target;\n    let cut = fitLength(chars, accepted);\n    if (cut === 0) fail('chunk_limit');\n    if (cut < chars.length) {\n      const window = chars.slice(0, cut).join('');\n      const boundaries = [...window.matchAll(/\\n\\n|\\n|[.!?。]\\s/g)];\n      const last = boundaries.at(-1);\n      if (last && last.index >= window.length * 0.68) {\n        cut = Array.from(window.slice(0, last.index + last[0].length)).length;\n      }\n    }\n\n    const segment = chars.slice(0, cut).join('');\n    const text = prefix + repeated + segment;\n    const tokens = countTokens(text);\n    const overlapTokens = countTokens(overlap);\n    if (!segment.trim() || tokens > maxTokens || overlapTokens > maxOverlap) fail('chunk_limit');\n    const tail = chars.slice(cut).join('');\n    remaining = tail.trimStart();\n    const separator = tail.slice(0, tail.length - remaining.length);\n    const displayText = (chunks.length === 0 ? prefix : '') + segment + separator;\n    chunks.push({ clause, part: chunks.length + 1, text, tokens, overlap_tokens: overlapTokens, display_text: displayText });\n    overlap = previousOverlap(segment);\n  }\n  return chunks;\n}\n\nconst plans = $input.all().map((item, index) => {\n  try {\n    const { doc, markdown } = parsePolicy(item.json.markdown, files[index]?.binary?.data?.fileName);\n    const headings = [...markdown.matchAll(/^##[ \\t]+(.+?)[ \\t]*$/gm)];\n    if (headings.length === 0) fail('missing_clauses');\n    const seen = new Set();\n    const chunks = headings.flatMap((heading, sectionIndex) => {\n      const name = heading[1].trim();\n      const clause = name.match(/^제\\s*\\d+\\s*조/)?.[0].replace(/\\s+/g, '') ?? name;\n      if (seen.has(clause)) fail('duplicate_clause');\n      seen.add(clause);\n      const body = markdown.slice(heading.index + heading[0].length, headings[sectionIndex + 1]?.index).trim();\n      return splitClause(name, body, clause);\n    });\n    return { status: 'ready', document: doc, chunks };\n  } catch (error) {\n    const code = skipCodes.has(error.message) ? error.message : 'invalid_metadata';\n    return { status: 'skipped', code, chunks: 0 };\n  }\n});\n\nconst occurrences = new Map();\nfor (const plan of plans) {\n  if (plan.status === 'ready') {\n    const id = plan.document.doc_id;\n    occurrences.set(id, (occurrences.get(id) ?? 0) + 1);\n  }\n}\nreturn plans.map((plan, index) => ({\n  json: plan.status === 'ready' && occurrences.get(plan.document.doc_id) > 1\n    ? { status: 'skipped', doc_id: plan.document.doc_id, code: 'duplicate_document', chunks: 0 }\n    : plan,\n  pairedItem: { item: index },\n}));",
         "mode": "runOnceForAllItems"
       },
       "id": "63660000-0f00-4000-8000-000000000005",
@@ -114,12 +115,26 @@
     },
     {
       "parameters": {
+        "jsCode": "const { chunks } = $input.first().json;\n// Reserve space for the model, dimensions and input keys in the JSON body.\nconst maxBatchBytes = 255_000;\nconst batches = [];\nlet offset = 0;\nlet texts = [];\nlet bytes = 0;\nfor (const chunk of chunks) {\n  const textBytes = Buffer.byteLength(JSON.stringify(chunk.text), 'utf8') + 1;\n  if (texts.length === 32 || (texts.length && bytes + textBytes > maxBatchBytes)) {\n    batches.push({ json: { offset, texts }, pairedItem: { item: 0 } });\n    offset += texts.length;\n    texts = [];\n    bytes = 0;\n  }\n  texts.push(chunk.text);\n  bytes += textBytes;\n}\nif (texts.length) batches.push({ json: { offset, texts }, pairedItem: { item: 0 } });\nreturn batches;",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "63660000-0f00-4000-8000-000000000018",
+      "name": "문서 임베딩 배치 준비",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        120
+      ]
+    },
+    {
+      "parameters": {
         "method": "POST",
         "url": "http://embedding-kure:8090/v1/embeddings",
         "authentication": "none",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097', dimensions: 1536, input: $json.chunks.map(chunk => chunk.text) }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097', dimensions: 1536, input: $json.texts }) }}",
         "options": {
           "response": {
             "response": {
@@ -128,7 +143,13 @@
               "responseFormat": "json"
             }
           },
-          "timeout": 15000
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 0
+            }
+          }
         }
       },
       "id": "63660000-0f00-4000-8000-000000000009",
@@ -136,14 +157,14 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1320,
+        1540,
         120
       ],
       "onError": "continueRegularOutput"
     },
     {
       "parameters": {
-        "jsCode": "function normalizeVector(vector) {\n  if (!Array.isArray(vector) || vector.length !== 1536 ||\n      vector.some((entry) => typeof entry !== 'number' || !Number.isFinite(entry))) return null;\n  if (vector.slice(1024).some(entry => entry !== 0)) return null;\n  const length = Math.hypot(...vector);\n  if (!Number.isFinite(length) || length === 0) return null;\n  return vector.map((entry) => entry / length);\n}\nconst plan = $('정책별 반복').itemMatching(0).json;\nconst http = $input.first().json;\nconst fail = (code) => [{ json: {\n  status: 'unavailable', code, doc_id: plan.document.doc_id, version: plan.document.version, chunks: 0,\n} }];\n\nif (http.statusCode !== 200) return fail(typeof http.statusCode === 'number' ? 'embedding_http_' + http.statusCode : 'embedding_transport');\nif (http.body?.model !== 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097') return fail('embedding_model_mismatch');\nconst entries = http.body.data;\nif (!Array.isArray(entries) || entries.length !== plan.chunks.length) return fail('embedding_count_mismatch');\nconst vectors = new Map();\nfor (const entry of entries) {\n  const { index, embedding } = entry ?? {};\n  const vector = normalizeVector(embedding);\n  if (!vector || !Number.isInteger(index) || index < 0 || index >= plan.chunks.length || vectors.has(index)) {\n    return fail('embedding_invalid');\n  }\n  vectors.set(index, vector);\n}\nreturn [{ json: {\n  status: 'ready', document: { ...plan.document, embedding_model: 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097' },\n  vectors: plan.chunks.map((chunk, index) => ({ ...chunk, embedding: vectors.get(index) })),\n} }];",
+        "jsCode": "function normalizeVector(vector) {\n  if (!Array.isArray(vector) || vector.length !== 1536 ||\n      vector.some((entry) => typeof entry !== 'number' || !Number.isFinite(entry))) return null;\n  if (vector.slice(1024).some(entry => entry !== 0)) return null;\n  const length = Math.hypot(...vector);\n  if (!Number.isFinite(length) || length === 0) return null;\n  return vector.map((entry) => entry / length);\n}\nconst plan = $('정책별 반복').itemMatching(0).json;\nconst fail = (code) => [{ json: {\n  status: 'unavailable', code, doc_id: plan.document.doc_id, version: plan.document.version, chunks: 0,\n} }];\n\nconst vectors = new Map();\nfor (const [itemIndex, { json: http }] of $input.all().entries()) {\n  const batch = $('문서 임베딩 배치 준비').itemMatching(itemIndex).json;\n  if (http.statusCode !== 200) return fail(typeof http.statusCode === 'number' ? 'embedding_http_' + http.statusCode : 'embedding_transport');\n  if (http.body?.model !== 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097') return fail('embedding_model_mismatch');\n  const entries = http.body.data;\n  if (!Array.isArray(entries) || entries.length !== batch.texts.length) return fail('embedding_count_mismatch');\n  for (const entry of entries) {\n    const { index, embedding } = entry ?? {};\n    const vector = normalizeVector(embedding);\n    const chunkIndex = batch.offset + index;\n    if (!vector || !Number.isInteger(index) || index < 0 || index >= entries.length ||\n        chunkIndex >= plan.chunks.length || vectors.has(chunkIndex)) {\n      return fail('embedding_invalid');\n    }\n    vectors.set(chunkIndex, vector);\n  }\n}\nif (vectors.size !== plan.chunks.length) return fail('embedding_count_mismatch');\nreturn [{ json: {\n  status: 'ready', document: { ...plan.document, embedding_model: 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097' },\n  vectors: plan.chunks.map((chunk, index) => ({ ...chunk, embedding: vectors.get(index) })),\n} }];",
         "mode": "runOnceForAllItems"
       },
       "id": "63660000-0f00-4000-8000-000000000010",
@@ -151,7 +172,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1540,
+        1760,
         120
       ]
     },
@@ -183,7 +204,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1760,
+        1980,
         120
       ]
     },
@@ -200,7 +221,7 @@
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.6,
       "position": [
-        1980,
+        2200,
         120
       ],
       "onError": "continueRegularOutput"
@@ -216,7 +237,7 @@
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
       "position": [
-        2200,
+        2420,
         120
       ]
     },
@@ -232,6 +253,22 @@
       "position": [
         1100,
         -80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 정책 적재\n승인 정책을 검증하고 조항 청킹과 KURE 임베딩을 거쳐 문서별로 저장합니다.",
+        "width": 502,
+        "height": 276,
+        "color": 6
+      },
+      "id": "f01a2512-4837-48b1-8b87-fc3d98b8cba6",
+      "name": "설명 · 정책 적재",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -190
       ]
     }
   ],
@@ -302,7 +339,7 @@
       "main": [
         [
           {
-            "node": "문서 임베딩",
+            "node": "문서 임베딩 배치 준비",
             "type": "main",
             "index": 0
           }
@@ -372,6 +409,17 @@
         [
           {
             "node": "정책별 반복",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "문서 임베딩 배치 준비": {
+      "main": [
+        [
+          {
+            "node": "문서 임베딩",
             "type": "main",
             "index": 0
           }

@@ -17,6 +17,26 @@ CREATE TABLE IF NOT EXISTS workflow_failures (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE workflow_failures ALTER COLUMN workflow_id DROP NOT NULL;
+ALTER TABLE workflow_failures ADD COLUMN IF NOT EXISTS step text;
+ALTER TABLE workflow_failures ADD COLUMN IF NOT EXISTS duration_ms integer CHECK (duration_ms >= 0);
+
+CREATE OR REPLACE FUNCTION record_safe_failure(run_id text, failure_step text, failure_code text, elapsed_ms integer)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, policyflow, public AS $$
+BEGIN
+  IF run_id IS NULL OR run_id !~ '^[A-Za-z0-9_-]{1,64}$'
+     OR failure_step IS NULL OR failure_step NOT IN ('ingress','workflow','evidence','decision','schedule')
+     OR failure_code IS NULL OR failure_code !~ '^[a-z0-9_]{1,64}$'
+     OR elapsed_ms IS NULL OR elapsed_ms < 0 THEN
+    RETURN false;
+  END IF;
+  INSERT INTO workflow_failures(execution_id,step,error_code,duration_ms)
+  VALUES(run_id,failure_step,failure_code,elapsed_ms) ON CONFLICT DO NOTHING;
+  RETURN FOUND;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION result_message(code text, reason text, reply_text text, fields jsonb DEFAULT '{}'::jsonb)
 RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
   SELECT jsonb_build_object('status',code,'end_reason',reason,'reply',reply_text,
@@ -82,8 +102,15 @@ CREATE OR REPLACE FUNCTION claim_message(item claims)
 RETURNS jsonb LANGUAGE plpgsql STABLE
 SET search_path = pg_catalog, policyflow, public AS $$
 DECLARE
-  fields jsonb := jsonb_strip_nulls(jsonb_build_object('claim_id',CASE WHEN item.status NOT IN ('checking','ineligible') THEN item.claim_id END,'claim_status',item.status,
-    'eligible_year',item.eligible_year,'amount',CASE WHEN item.status NOT IN ('checking','ineligible') THEN item.amount END,'scheduled_pay_date',item.scheduled_pay_date));
+  fields jsonb := jsonb_strip_nulls(jsonb_build_object(
+    'claim_id', CASE WHEN item.status NOT IN ('checking','ineligible') THEN item.claim_id END,
+    'claim_status', item.status, 'eligible_year', item.eligible_year,
+    'amount', CASE WHEN item.status NOT IN ('checking','ineligible') THEN item.amount END,
+    'approved_at', CASE WHEN item.decision = 'approve' AND item.approved_at IS NOT NULL
+      THEN to_char(item.approved_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') END,
+    'scheduled_pay_date', item.scheduled_pay_date
+  ));
+  benefit_name text := CASE item.benefit_type WHEN 'parent_70' THEN '부모 칠순' WHEN 'child_first' THEN '자녀 첫돌' ELSE '경조사' END;
   body text;
 BEGIN
   body := CASE item.status
@@ -91,20 +118,23 @@ BEGIN
     WHEN 'ineligible' THEN CASE WHEN item.eligible_year < extract(year FROM (SELECT value::date FROM settings WHERE name='demo_business_date'))
       THEN format('대상 연도는 %s년입니다. 신청 기간이 지났습니다.',item.eligible_year)
       ELSE format('대상 연도는 %s년입니다. 해당 연도에 신청할 수 있습니다.',item.eligible_year) END
-    WHEN 'waiting_evidence' THEN format('%s년 신청 대상이며 시연 지급액은 %s원입니다. 신청번호 %s에 가족관계증명서를 모의 이메일로 제출해 주세요.',
-      item.eligible_year,to_char(item.amount,'FM999,999,990'),item.claim_id)
-    WHEN 'pending_hr' THEN '모의 증빙을 확인했습니다. 인사팀 검토를 기다리고 있습니다.'
+    WHEN 'waiting_evidence' THEN format(
+      E'%s 경조사비의 대상 연도는 %s년이며 신청 가능합니다.\n\n지급 금액: %s원\n신청번호: %s\n현재 상태: 증빙 제출 대기\n\n가족관계증명서를 모의 이메일로 제출하고 신청번호를 함께 기재해 주세요. 인사팀 승인 후 지급 예정일을 안내합니다.\n\n이 신청은 시연용 모의 처리입니다.',
+      benefit_name,item.eligible_year,to_char(item.amount,'FM999,999,990'),item.claim_id)
+    WHEN 'pending_hr' THEN E'신청번호와 첨부 검사 결과를 확인했습니다. 가족관계증명서가 모의 접수되었습니다.\n\n현재 상태: 인사팀 검토 대기\n인사팀 승인 후 지급 일정을 확인할 수 있습니다.'
     WHEN 'rejected' THEN '인사팀이 신청을 반려했습니다. ' || CASE item.rejection_code
       WHEN 'evidence_unverifiable' THEN '모의 증빙을 확인할 수 없습니다.'
       WHEN 'policy_not_met' THEN '시연용 지급 규정에 맞지 않습니다.'
       ELSE '자세한 사유는 인사팀에서 확인해 주세요.' END
     WHEN 'waiting_schedule' THEN '인사팀이 신청을 승인했습니다. 지급 일정을 확인 중입니다.'
-    WHEN 'payment_scheduled' THEN format('모의 지급 예정일은 %s입니다.',item.scheduled_pay_date)
+    WHEN 'payment_scheduled' THEN format(
+      E'%s 경조사비 신청이 모의 인사팀 승인되었습니다.\n\n신청번호: %s\n지급 금액: %s원\n승인일: %s\n모의 지급 예정일: %s\n현재 상태: 지급 예정\n\n승인 다음 달 경비 집행일 기준으로 안내드립니다. 실제 지급이 아닌 시연용 모의 처리입니다.',
+      benefit_name,item.claim_id,to_char(item.amount,'FM999,999,990'),
+      coalesce(to_char(item.approved_at AT TIME ZONE 'Asia/Seoul','YYYY-MM-DD'),'확인 중'),item.scheduled_pay_date)
   END;
   RETURN result_message(item.status,'completed',body,fields);
 END;
 $$;
-
 CREATE OR REPLACE FUNCTION apply_benefit(
   request_key uuid, session_key text, run_id text, category text, birth_year integer,
   lookup_status text, lookup_version text
@@ -184,6 +214,9 @@ END;
 $$;
 
 \i /policyflow-db/workflow-claims.sql
+REVOKE ALL ON FUNCTION record_safe_failure(text,text,text,integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION record_safe_failure(text,text,text,integer) TO policyflow_ingress;
+
 REVOKE ALL ON FUNCTION begin_request(text,text,text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION finish_request(uuid,text,jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION apply_benefit(uuid,text,text,text,integer,text,text) FROM PUBLIC;

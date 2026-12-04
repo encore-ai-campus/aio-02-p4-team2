@@ -1,0 +1,561 @@
+{
+  "id": "PolicyFlowBMain1",
+  "name": "WF-00 메인 · 복지 챗봇",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "policyflow-test",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "71160100-0000-4000-9011-000000000003",
+      "name": "시연 Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        80
+      ],
+      "webhookId": "60a95e5e-8382-49ba-a536-451314e986fc"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "policyflow-rag",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e6bb9ba0-4f1f-4ab5-a904-4e6491c67096",
+      "name": "기존 규정 Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        310
+      ],
+      "webhookId": "8e9b6159-6b43-422c-9c2e-b6169a7d188a"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const incoming = $input.first().json;\nconst telegram = $('Telegram Trigger').isExecuted;\nconst message = incoming.message;\nif (telegram && (message?.chat?.type !== 'private' || !Number.isSafeInteger(message?.from?.id) || message.from.id < 1 || message.from.is_bot || !Number.isSafeInteger(incoming.update_id))) return [];\nconst request = telegram ? { actor: 'tg_' + message.from.id, event_id: String(incoming.update_id), chatInput: message.text } : incoming.body;\nconst compat = $('기존 규정 Webhook').isExecuted;\nconst started_ms = Date.now();\nconst invalid = (reply) => [{ json: {\n  compat, started_ms, route: 2,\n  response: { status: 'invalid_input', code: 'invalid_question', httpStatus: 400, end_reason: 'needs_info', reply },\n} }];\nconst invalidQuestion = () => invalid('개인정보를 제외한 450자 이내의 질문을 입력해 주세요.');\n\nif (typeof request?.chatInput !== 'string' || !request.chatInput.trim() || Array.from(request.chatInput).length > 450) {\n  return invalidQuestion();\n}\nconst original = request.chatInput.trim();\nconst raw = original.normalize('NFKC');\nconst dates = /(?<!\\d)\\d{4}\\s*(?:[-./]\\s*\\d{1,2}\\s*[-./]\\s*\\d{1,2}|\\uB144\\s*\\d{1,2}\\s*\\uC6D4\\s*\\d{1,2}\\s*\\uC77C?)(?!\\d)/gu;\nconst uuid = /\\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\b/gi;\nconst personal = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|\\b\\d{6}[- ]?[1-8]\\d{6}\\b|(?:\\+82[- ]?)?0?1[016789][- ]?\\d{3,4}[- ]?\\d{4}\\b/i;\n\nif (compat) {\n  if (dates.test(raw) || uuid.test(raw) || personal.test(raw) || /\\b[a-f0-9]{64}\\b/i.test(raw)) return invalidQuestion();\n  return [{ json: { compat, started_ms, route: 1, safe_text: original } }];\n}\n\nif (typeof request.actor !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(request.actor) ||\n    typeof request.event_id !== 'string' || !/^[a-zA-Z0-9._-]{1,64}$/.test(request.event_id)) {\n  return invalid('시연용 메시지 형식을 확인해 주세요.');\n}\n\nconst foundDates = [...raw.matchAll(dates)];\nconst explicitDate = Object.hasOwn(request, 'birth_date');\nconst submittedDate = explicitDate ? request.birth_date : foundDates.length === 1 ? foundDates[0][0] : null;\nlet birthYear = null;\nif (typeof submittedDate === 'string') {\n  const match = submittedDate.trim().match(/^([1-9]\\d{3})\\s*(?:[-./]\\s*(\\d{1,2})\\s*[-./]\\s*(\\d{1,2})|\\uB144\\s*(\\d{1,2})\\s*\\uC6D4\\s*(\\d{1,2})\\s*\\uC77C?)$/u);\n  if (match) {\n    const year = Number(match[1]);\n    const month = Number(match[2] ?? match[4]);\n    const day = Number(match[3] ?? match[5]);\n    const date = new Date(Date.UTC(year, month - 1, day));\n    if (date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day) birthYear = year;\n  }\n}\nconst birthDateStatus = birthYear !== null ? 'valid' : explicitDate || foundDates.length ? 'invalid' : 'missing';\nconst foundIds = [...raw.matchAll(uuid)];\nconst explicitClaim = Object.hasOwn(request, 'claim_id');\nconst suppliedId = explicitClaim ? request.claim_id : foundIds.length === 1 ? foundIds[0][0] : null;\nconst claimId = typeof suppliedId === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(suppliedId)\n  ? suppliedId.toLowerCase() : null;\nconst invalidClaim = (explicitClaim && !claimId) || foundIds.length > 1 ||\n  Boolean(claimId && foundIds.some(item => item[0].toLowerCase() !== claimId));\nconst parent = /칠순|고희|일흔|70\\s*세/.test(raw);\nconst child = /첫\\s*(?:돌|생일)|돌잔치/.test(raw);\n\nreturn [{ json: {\n  compat, started_ms, route: 0, actor: request.actor, event_key: telegram ? 'tg:' + request.event_id : 'bruno:' + request.actor + ':' + request.event_id,\n  safe_text: raw.replace(uuid, '[신청번호]').replace(dates, '[날짜]')\n    .replace(new RegExp(personal.source, 'gi'), '[개인정보]').replace(/\\b[a-f0-9]{64}\\b/gi, '[세션]').trim(),\n  birth_year: birthYear, birth_date_status: birthDateStatus, date_only: foundDates.length === 1 && raw === foundDates[0][0],\n  benefit_type: parent === child ? null : parent ? 'parent_70' : 'child_first',\n  benefit_conflict: parent && child, claim_id: claimId, invalid_claim_id: invalidClaim,\n} }];"
+      },
+      "id": "e2144558-6375-407e-9b0a-5f6da3082e0a",
+      "name": "수신 필드 정리",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 3,
+        "output": "={{ $json.route }}"
+      },
+      "id": "1d726612-57a0-46db-8cee-4f6676ca372e",
+      "name": "수신 경로 분기",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        470,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "encoding": "hex",
+        "value": "={{ $('Telegram Trigger').isExecuted ? 'telegram:' + $('Telegram Trigger').first().json.message.from.id : 'bruno:' + $json.actor }}",
+        "dataPropertyName": "sessionId"
+      },
+      "id": "71160100-0000-4000-9011-000000000006",
+      "name": "세션 HMAC",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        700,
+        -20
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT policyflow.begin_request($1::text,$2::text,$3::text) AS result;",
+        "options": {
+          "queryReplacement": "={{ [$json.event_key ?? null, $json.sessionId ?? null, String($execution.id)] }}"
+        }
+      },
+      "id": "cd08a3fe-7379-4c92-be38-6eb4b404f597",
+      "name": "사용자와 이벤트 확인",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        930,
+        -20
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const stored = $input.first().json.result;\nconst request = $('수신 필드 정리').first().json;\nif (stored?.route !== 'run') return [{ json: {\n  route: 4, response: stored?.result, failure_step: 'ingress',\n} }];\n\nconst context = stored.context;\nconst text = request.safe_text;\nconst directApproval = /(?:승인|반려)\\s*(?:해\\s*주|하라|하세요|시켜|처리해|좀\\s*해)|직접\\s*(?:승인|반려)/u.test(text);\nconst policyQuestion = /기준|대상\\s*(?:연도|해)|자격|금액|얼마|조건|규정|어느\\s*해|신청\\s*방법|어떻게\\s*(?:제출|신청|정해)/u.test(text);\nconst evidenceQuestion = /증빙|필요한\\s*서류|가족관계증명서|첨부|제출/u.test(text);\nconst statusInquiry = /신청\\s*(?:진행\\s*)?상태|처리\\s*상태|접수\\s*(?:됐|되었|여부|확인)|승인\\s*(?:결과|됐|되었)|첨부\\s*했|제출\\s*했|지급\\s*예정일\\s*(?:조회|확인)/u.test(text);\nconst applying = /신청\\s*(?:할게|할래|합니다|하겠|해\\s*주|해줘|하려고|하고\\s*싶|접수해)/u.test(text);\nconst continuing = context.pending_intent === 'apply' && (request.date_only ||\n  (request.benefit_type && !policyQuestion && !evidenceQuestion && request.birth_date_status !== 'missing'));\nconst schedulePolicy = /지급\\s*(?:일|일정|시기|언제)|경비\\s*집행/u.test(text) && policyQuestion;\nconst next = {\n  ...context,\n  safe_text: text, birth_year: request.birth_year, birth_date_status: request.birth_date_status,\n  benefit_type: request.benefit_type, benefit_conflict: request.benefit_conflict,\n  claim_id: request.claim_id, invalid_claim_id: request.invalid_claim_id,\n};\nif (directApproval) return [{ json: { ...next, route: 3, hr_reply: '채팅에서 승인·반려를 처리할 수 없습니다. 인사팀에 문의해 주세요.' } }];\nif (request.claim_id || request.invalid_claim_id || (statusInquiry && !policyQuestion)) return [{ json: { ...next, route: 2 } }];\nif (applying || continuing || (request.birth_date_status !== 'missing' && request.benefit_type && !policyQuestion && !evidenceQuestion)) {\n  return [{ json: { ...next, route: 1 } }];\n}\nif (context.legal_entity === 'SME-01') return [{ json: { ...next, route: 0 } }];\nif (context.legal_entity === 'policyflow_demo' && (policyQuestion || evidenceQuestion)) {\n  const purpose = schedulePolicy ? 'schedule' : evidenceQuestion && request.benefit_type ? 'submission' :\n    request.benefit_type ? 'criteria' : 'unsupported';\n  return [{ json: { ...next, route: 0, purpose } }];\n}\nreturn [{ json: { ...next, route: 3 } }];"
+      },
+      "id": "cc767e63-cf5c-4122-912c-ca7651012a45",
+      "name": "업무 문맥 준비",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const request = $('수신 필드 정리').first().json;\nconst prepared = $('업무 문맥 준비').isExecuted ? $('업무 문맥 준비').first().json : {};\nconst item = $input.first().json;\nconst response = item.response ?? item;\nconst status = typeof response.status === 'string' ? response.status : 'unavailable';\nconst clarify = response.responseStatus === 'clarify' || response.code === 'clarification_needed';\nconst help = ['no_evidence', 'conflict', 'unavailable'].includes(status) && !clarify;\nlet reply = typeof response.reply === 'string' ? response.reply.trim() : '';\nif (!reply) reply = '지금은 요청을 처리하기 어렵습니다.';\nif (help && !reply.includes('인사팀')) reply += ' 인사팀에 문의해 주세요.';\n\nconst code = typeof response.code === 'string' ? response.code : status === 'unavailable' ? 'workflow_unavailable' : null;\nconst httpStatus = response.httpStatus ?? (status === 'unauthorized' ? 403 : status === 'invalid_input' ? 400 : status === 'unavailable' ? 503 : 200);\nconst compatStatus = request.compat && response.responseStatus ? response.responseStatus : status;\nconst finalStatus = clarify ? 'clarify' : !request.compat && response.responseStatus === 'invalid_input' ? 'invalid_input' : compatStatus;\nconst endReason = response.end_reason ?? (status === 'conflict' ? 'conflict' : status === 'ok' && !clarify ? 'completed' : 'needs_info');\nconst evidence = Array.isArray(response.evidence) ? response.evidence.map(row => ({\n  title: row.title, version: row.version, clause: row.clause, source_ref: row.source_ref,\n})) : [];\nreturn [{ json: {\n  request_id: prepared.request_id ?? null,\n  sessionId: prepared.sessionId ?? null,\n  compat: request.compat,\n  failure: status === 'unavailable' && code ? { step: item.failure_step ?? prepared.failure_step ?? 'workflow',\n    code, duration_ms: Math.max(0, Date.now() - request.started_ms) } : null,\n  httpStatus,\n  code,\n  result: {\n    status: finalStatus, end_reason: endReason, reply, message: reply,\n    data: response.data ?? (code ? { code } : {}), evidence,\n  },\n} }];"
+      },
+      "id": "3c711137-37fc-44aa-834a-4c2633ac2230",
+      "name": "회신 규격화",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1850,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.request_id || $json.failure ? 0 : 1 }}"
+      },
+      "id": "8cab3b7f-fd80-489b-af89-13ea6f39aa4b",
+      "name": "회신 저장 여부",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        2080,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT CASE WHEN $1::uuid IS NOT NULL THEN policyflow.finish_request($1::uuid,$2::text,$3::jsonb) ELSE $3::jsonb END AS result,\n       CASE WHEN $5::text IS NOT NULL THEN policyflow.record_safe_failure($4::text,$5::text,$6::text,$7::integer) ELSE false END AS logged;",
+        "options": {
+          "queryReplacement": "={{ [$json.request_id, $json.sessionId, JSON.stringify($json.result), String($execution.id), $json.failure?.step ?? null, $json.failure?.code ?? null, $json.failure?.duration_ms ?? null] }}"
+        }
+      },
+      "id": "7dcd91dc-0363-41ab-9761-5e66128cde79",
+      "name": "회신 결과 저장",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2310,
+        -40
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{\n  (() => {\n    const formatted = $('회신 규격화').first().json;\n    const result = $json.result ?? (formatted.request_id || formatted.failure\n      ? { status: 'unavailable', end_reason: 'needs_info', reply: '회신을 저장할 수 없습니다. 인사팀에 문의해 주세요.',\n          message: '회신을 저장할 수 없습니다. 인사팀에 문의해 주세요.', data: {}, evidence: [] }\n      : formatted.result);\n    return formatted.compat\n      ? { status: result.status, code: $json.result ? formatted.code : 'response_store_failed', reply: result.reply, evidence: result.evidence }\n      : result;\n  })()\n}}",
+        "options": {
+          "responseCode": "={{ $json.result ? $('회신 규격화').first().json.httpStatus : 503 }}"
+        }
+      },
+      "id": "71160100-0000-4000-9011-000000000016",
+      "name": "시연 응답",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2770,
+        190
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 채널과 입력\nTelegram과 Webhook의 입력을 검사하고 개인정보를 마스킹합니다.",
+        "height": 276,
+        "width": 502,
+        "color": 4
+      },
+      "id": "95417bbe-c60e-4f5c-b5c7-2fd1a518c34a",
+      "name": "채널과 수신 검사",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        -352
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 세션과 메인 호출\nHMAC 세션과 중복 이벤트를 확인하고 WF-01을 호출합니다.",
+        "height": 276,
+        "width": 502,
+        "color": 5
+      },
+      "id": "f76cfc64-3a9c-4e44-ace2-78ec1708f78a",
+      "name": "세션과 업무 분기",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        624,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 메인 워크플로우 호출\nWF-01이 문의를 분류하고 규정 검색·신청·상태 조회를 연결합니다.",
+        "height": 276,
+        "width": 310,
+        "color": 6
+      },
+      "id": "2a06a3c0-cde0-4d66-9a1e-2222e1bd8e05",
+      "name": "업무 처리",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1510,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 채널별 회신\n결과와 오류를 저장하고 Telegram에는 답변과 출처, Webhook에는 JSON을 반환합니다.",
+        "height": 276,
+        "width": 502,
+        "color": 3
+      },
+      "id": "fd7e9a2a-e5ed-4ac8-9592-cea36a872a5a",
+      "name": "회신과 오류 저장",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1850,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "71160100-0000-4000-9011-000000000002",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -150
+      ],
+      "webhookId": "791a24d3-1a37-4561-83f9-4030db5d60e4"
+    },
+    {
+      "id": "bfbac5a1-2d31-4c08-90c7-9f1614db8620",
+      "name": "회신 채널 분기",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2540,
+        80
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $('Telegram Trigger').isExecuted ? 0 : 1 }}"
+      }
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ String($('Telegram Trigger').first().json.message.chat.id) }}",
+        "text": "={{ (() => { const r = $json.result ?? $('회신 규격화').first().json.result ?? {}; const refs = (r.evidence ?? []).map(e => [e.title, e.version, e.clause].filter(Boolean).join(' ')); return (r.reply ?? '인사팀에 문의해 주세요.') + (refs.length ? '\\n\\n출처: ' + refs.join(', ') : ''); })() }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "71160100-0000-4000-9011-000000000015",
+      "name": "Telegram 회신",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2770,
+        -30
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.route === 4 ? 1 : 0 }}"
+      },
+      "id": "18487ed8-58f1-4dcc-987b-9ef63275a2ca",
+      "name": "업무 실행 여부",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1390,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "PolicyFlowMain01",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "5ae4bdec-1dc1-434f-8d46-66f01ad94e9f",
+      "name": "WF-01 메인 호출",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1620,
+        80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json;\nreturn [{ json: { compat: true, safe_text: r.safe_text, legal_entity: 'SME-01', audience: 'employee', as_of: '2027-01-01', route: 0 } }];"
+      },
+      "id": "934120e1-7ab1-48be-bbdb-ed331b8fc8fe",
+      "name": "기존 규정 질의 준비",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        930,
+        310
+      ]
+    }
+  ],
+  "connections": {
+    "시연 Webhook": {
+      "main": [
+        [
+          {
+            "node": "수신 필드 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "기존 규정 Webhook": {
+      "main": [
+        [
+          {
+            "node": "수신 필드 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "수신 필드 정리": {
+      "main": [
+        [
+          {
+            "node": "수신 경로 분기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "수신 경로 분기": {
+      "main": [
+        [
+          {
+            "node": "세션 HMAC",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "기존 규정 질의 준비",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "회신 규격화",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "세션 HMAC": {
+      "main": [
+        [
+          {
+            "node": "사용자와 이벤트 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "사용자와 이벤트 확인": {
+      "main": [
+        [
+          {
+            "node": "업무 문맥 준비",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "업무 문맥 준비": {
+      "main": [
+        [
+          {
+            "node": "업무 실행 여부",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "회신 규격화": {
+      "main": [
+        [
+          {
+            "node": "회신 저장 여부",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "회신 저장 여부": {
+      "main": [
+        [
+          {
+            "node": "회신 결과 저장",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "회신 채널 분기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "회신 결과 저장": {
+      "main": [
+        [
+          {
+            "node": "회신 채널 분기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "수신 필드 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "회신 채널 분기": {
+      "main": [
+        [
+          {
+            "node": "Telegram 회신",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "시연 응답",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "기존 규정 질의 준비": {
+      "main": [
+        [
+          {
+            "node": "WF-01 메인 호출",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "업무 실행 여부": {
+      "main": [
+        [
+          {
+            "node": "WF-01 메인 호출",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "회신 규격화",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WF-01 메인 호출": {
+      "main": [
+        [
+          {
+            "node": "회신 규격화",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "PolicyFlowError1"
+  }
+}

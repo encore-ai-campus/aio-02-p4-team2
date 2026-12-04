@@ -13,4 +13,4 @@
 
 법인·열람 권한·시행일 확인은 기존 DB 계약을 따른다. `SME-01` 규정 적재는 팀의 경조금 지급·판정 규칙을 교체하지 않는다. 신청 승인·개별 지급·재고 상태를 검색 답변으로 확정하지 않는다.
 
-고정 대표 질문은 [14개 시연 문항과 책상 문의 3개](../data/rag_gaonwork/representative_cases.jsonl), 공용 간식과 일반 비용 경계는 [탕비실 시연 예시](../data/rag_gaonwork/supplies_cases.jsonl)에 있다. 금액뿐 아니라 조건·기한·담당자·출처도 함께 확인한다.
+고정 대표 질문은 [14개 시연 문항과 책상 문의 3개](../../data/rag_gaonwork/representative_cases.jsonl), 공용 간식과 일반 비용 경계는 [탕비실 시연 예시](../../data/rag_gaonwork/supplies_cases.jsonl)에 있다. 금액뿐 아니라 조건·기한·담당자·출처도 함께 확인한다.

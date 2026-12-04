@@ -37,7 +37,7 @@ services:
 
 Compose 파일 기준 상대 경로를 사용한다. 컨테이너에서 `/data/policies/*.md`를 읽을 수 있도록 파일 읽기 권한 및 n8n 파일 접근 허용 경로를 확인한다. 사용 중인 n8n 설정에 파일 접근 제한이 있으면 `/data/policies`를 허용 목록에 추가한다.
 
-WF-05 수동 적재는 `Manual Trigger` → `Read/Write Files from Disk` → `Extract From File` → `Code` → `Loop Over Items` → `HTTP Request` → `Postgres` 순서로 실행한다. 문서별 임베딩 응답의 차원·개수를 검증한 후 `policyflow.replace_policy_document`가 저장과 활성 버전 전환을 한 트랜잭션으로 처리한다. [WF-05 임포트 초안](../workspaces/WF-05_정책_적재.json) · [적재 SQL](../db/rag.sql)
+WF-05 수동 적재는 `Manual Trigger` → `Read/Write Files from Disk` → `Extract From File` → `Code` → `Loop Over Items` → `HTTP Request` → `Postgres` 순서로 실행한다. 문서별 임베딩 응답의 차원·개수를 검증한 후 `policyflow.replace_policy_document`가 저장과 활성 버전 전환을 한 트랜잭션으로 처리한다. [WF-05 임포트 초안](../../legacy/workspaces/WF-05_정책_적재.json) · [적재 SQL](../../db/rag.sql)
 
 ## 3. 아키텍처
 
@@ -58,7 +58,7 @@ flowchart LR
 
 - Markdown의 제목·조항·표·예외 조건을 보존한다. 조항별 청킹은 `cl100k_base` 기준 약 350토큰, 최대 600토큰이며 같은 조항의 겹침을 최대 60토큰으로 제한한다.
 - 원본 메타데이터(문서 ID, 제목, 버전, 시행일, 승인 상태)는 Markdown YAML front matter에 기록한다. 누락 또는 미승인 문서는 적재하지 않는다.
-- 임베딩: OpenAI `text-embedding-3-large`, 1536차원. 문서와 질의 모두 `POST https://api.openai.com/v1/embeddings`에 `model`, `input`, `dimensions: 1536`을 전달한다. API 키는 n8n 자격 증명으로 관리한다. LLM `gpt-6-luna`와 별도 구성한다.
+- 임베딩: Docker 내부 KURE-v1 서비스. 문서와 질의 모두 동일 모델을 사용하며 1024차원 정규화 결과에 0을 덧붙여 1536차원으로 저장한다. 답변 생성에는 별도로 OpenAI `gpt-6-luna`와 n8n 자격 증명을 사용한다.
 - 기존 다른 모델·차원의 벡터는 재사용하지 않고 전체 정책을 재적재한다. 동일 모델·차원의 벡터만 비교하고 L2 정규화 및 차원 검증을 수행한다. 소규모 MVP는 벡터 인덱스 없이 정확 코사인 검색(`<=>`)을 사용한다.
 
 | 테이블 | 주요 필드 |
@@ -75,7 +75,7 @@ flowchart LR
 2. 활성 승인 버전과 시행일을 SQL로 먼저 필터링한다. 공통 승인 복지 규정을 적재하고 검색한다. 세션과 신청번호는 업무 DB에서만 사용한다.
 3. WF-02는 정확 코사인 거리로 후보 10개를 가져온 뒤 같은 조항과 같은 본문을 중복 제거하고 유사도 0.55 이상을 최대 4개 반환한다. 0.55는 실행 결과서의 평가로 조정한다. 자격 판정에서는 활성 규칙과 유형별 필수 조항을 직접 대조한다.
 4. 결과는 `status`, `policy_version`, `evidence[]`(문서 ID·제목·버전·조항·본문·원본 참조)를 반환한다. `ok`, `no_evidence`, `conflict`, `unavailable`을 구분한다.
-5. 답변 생성에는 `gpt-6-luna`의 `Basic LLM Chain`을 사용한다. 인용 일치 검사와 LLM 근거 검증을 독립 분기로 실행하고 `Merge`에서 결합한다. 통과한 답변은 문서명·버전·조항으로 인용하며, 근거 누락이나 충돌은 인사팀 확인을 안내한다. [WF-02 임포트 초안](../workspaces/WF-02_규정_검색.json) · [답변 검증 설정](03_RAG.md#4-답변과-독립-검증)
+5. 답변 생성에는 `gpt-6-luna`의 `Basic LLM Chain`을 사용한다. 인용 일치 검사와 LLM 근거 검증을 독립 분기로 실행하고 `Merge`에서 결합한다. 통과한 답변은 문서명·버전·조항으로 인용하며, 근거 누락이나 충돌은 인사팀 확인을 안내한다. [WF-02 임포트 초안](../../legacy/workspaces/WF-02_규정_검색.json) · [답변 검증 설정](../workflows/03_RAG.md#4-답변과-독립-검증)
 
 ## 6. 보안 및 품질 검증
 
