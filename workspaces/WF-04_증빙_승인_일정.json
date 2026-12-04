@@ -163,6 +163,168 @@
         -80,
         -190
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://mock-api:8000/admin/decisions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.key }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 4000
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000405",
+      "name": "모의 결정 등록",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "71160100-0000-4000-8000-000000000406",
+              "leftValue": "={{ [201,409].includes($json.statusCode) && $json.body?.claim_id === $('버튼 결과 변환').first().json.claim_id && $json.body?.decision === $('버튼 결과 변환').first().json.body.decision }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "71160100-0000-4000-8000-000000000407",
+      "name": "등록 완료",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "policyflow-approval-start",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "ad4578fa-72db-4303-9d96-1442bf338101",
+      "name": "승인 요청 수신",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        500
+      ],
+      "webhookId": "ad4578fa-72db-4303-9d96-1442bf338102"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b = $input.first().json.body ?? {};\nconst claim = typeof b.claim_id === 'string' ? b.claim_id.toLowerCase() : '';\nif (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(claim) || !Number.isSafeInteger(b.amount) || b.amount < 0) return [];\nreturn [{json:{claim_id:claim,amount:b.amount}}];"
+      },
+      "id": "ad4578fa-72db-4303-9d96-1442bf338103",
+      "name": "승인 요청 검증",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "sendAndWait",
+        "sendTo": "reviewer@example.com",
+        "subject": "={{ '[PolicyFlow 승인요청] 경조사비 신청 ' + $json.claim_id }}",
+        "message": "={{ '경조사비 신청이 접수되었습니다. 인사팀 검토를 요청합니다.\\n\\n신청번호: ' + $json.claim_id + '\\n지급 금액: ' + Number($json.amount).toLocaleString('ko-KR') + '원\\n증빙: 가족관계증명서 모의 접수 완료\\n\\n아래 버튼으로 승인하거나 반려해 주세요. 시연용 모의 처리입니다.' }}",
+        "responseType": "approval",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "승인",
+            "disapproveLabel": "반려"
+          }
+        },
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ad4578fa-72db-4303-9d96-1442bf338104",
+      "name": "승인 버튼 메일",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const decision = $input.first().json.data ?? {};\nconst claim = $('승인 요청 검증').first().json.claim_id;\nif (typeof decision.approved !== 'boolean' || typeof decision.respondedAt !== 'string' || !Number.isFinite(Date.parse(decision.respondedAt))) throw new Error('Invalid approval response');\nconst body = decision.approved ? { claim_id:claim, decision:'approve', approved_at:decision.respondedAt } : { claim_id:claim, decision:'reject', reason_code:'review_rejected' };\nreturn [{json:{claim_id:claim,body,key:'button:' + String($execution.id)}}];"
+      },
+      "id": "ad4578fa-72db-4303-9d96-1442bf338105",
+      "name": "버튼 결과 변환",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 인사팀 버튼 승인\n신청마다 별도 실행으로 메일을 보내고 승인·반려 버튼 결과를 모의 API에 등록합니다.",
+        "width": 850,
+        "height": 250,
+        "color": 5
+      },
+      "id": "ad4578fa-72db-4303-9d96-1442bf338106",
+      "name": "설명 · 버튼 승인",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        360
+      ]
     }
   ],
   "connections": {
@@ -262,6 +424,61 @@
         [
           {
             "node": "모의 API 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 요청 수신": {
+      "main": [
+        [
+          {
+            "node": "승인 요청 검증",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 요청 검증": {
+      "main": [
+        [
+          {
+            "node": "승인 버튼 메일",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 버튼 메일": {
+      "main": [
+        [
+          {
+            "node": "버튼 결과 변환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "버튼 결과 변환": {
+      "main": [
+        [
+          {
+            "node": "모의 결정 등록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "모의 결정 등록": {
+      "main": [
+        [
+          {
+            "node": "등록 완료",
             "type": "main",
             "index": 0
           }

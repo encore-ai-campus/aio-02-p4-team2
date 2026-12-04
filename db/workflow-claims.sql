@@ -112,7 +112,7 @@ BEGIN
         EXCEPTION WHEN data_exception THEN
           RETURN result_message(item.status,'needs_info','인사팀 승인 시각을 확인해 주세요.',claim_message(item)->'data');
         END;
-      ELSIF coalesce(body->>'reason_code','') NOT IN ('evidence_unverifiable','policy_not_met') THEN
+      ELSIF coalesce(body->>'reason_code','') NOT IN ('evidence_unverifiable','policy_not_met','review_rejected') THEN
         RETURN result_message(item.status,'needs_info','인사팀 반려 사유를 확인해 주세요.',claim_message(item)->'data');
       END IF;
       INSERT INTO claim_events(event_id,claim_id,request_id,execution_id,stage,result)
