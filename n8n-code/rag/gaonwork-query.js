@@ -136,6 +136,10 @@ if (equipment || supplies) {
     let actions = topic.actions.filter(([,rx])=>rx.test(key)).map(([n])=>n);
     if (topic.id === 'family_events' && /부부|각자신청/u.test(key)) actions = [3];
     if (topic.id === 'points' && /이월|내년|연말|12월/u.test(key)) actions = [2];
+    if (topic.id === 'points' && !compound && actions[0] === 1 && !/퇴직|퇴사|반환|취소/u.test(key) &&
+        /(?:배정|적립)(?:된|받은|받았)|연초에받은/u.test(key) &&
+        /언제까지.{0,12}(?:(?:사용|이용)(?:할수|가능|해도)|쓸수|써도)|(?:사용|이용)(?:할수있는)?(?:기간|기한)|쓸수있는(?:기간|기한)/u.test(key) &&
+        !/얼마|몇(?:점|포인트)|월단가|배정(?:일|시점|기준|액|량)|적립(?:일|시점|기준|액|량)|언제(?:배정|적립)|어느달부터/u.test(key)) actions = [2];
     if (topic.id === 'family_events' && !/부부|각자신청/u.test(key) && /첫(?:번째)?생일|첫돌|칠순|고희|일흔/u.test(key) && !/증빙|서류|입금|진행상태/u.test(key)) actions = [2];
     if (topic.id === 'service_awards' && /(?:미수신|안왔|분실|안오|오지않)/u.test(key)) actions = [3];
     if (topic.id === 'learning' && /환불|취소/u.test(key)) actions = [3];
