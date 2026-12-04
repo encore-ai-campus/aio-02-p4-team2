@@ -51,6 +51,8 @@ Telegram에서 **@policyflow_p4_test_bot**과 개인 대화를 열고 `부모 �
 
 Telegram 수신은 ngrok 무료 고정 도메인을 사용합니다. `.env`에 `NGROK_AUTHTOKEN`과 `N8N_WEBHOOK_URL=https://<계정의 ngrok-free.dev 도메인>/`을 넣고 `docker compose --profile tunnel up -d --wait`로 띄운 뒤 WF-00을 다시 게시합니다. 주소는 재시작해도 바뀌지 않습니다. `ngrok/traffic-policy.yml`이 Telegram 트리거 경로만 통과시키므로 편집기와 다른 웹훅은 외부에서 404입니다. 로컬 n8n 편집기는 기존 주소를 사용합니다.
 
+웹훅 연결이 풀렸을 때의 확인과 재등록 순서는 [Telegram 웹훅 재등록](docs/handoff/Telegram_웹훅_재등록.md)을 참고합니다.
+
 ## Bruno 시연
 
 ### 규정 답변
