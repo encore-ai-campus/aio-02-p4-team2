@@ -1,0 +1,30 @@
+meta {
+  name: 모의 증빙 등록
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{mockBase}}/admin/evidence
+  body: json
+  auth: none
+}
+
+headers {
+  X-Admin-Key: {{mockAdminKey}}
+  Idempotency-Key: {{caseRun}}-evidence
+}
+
+body:json {
+  {
+    "claim_id": "{{claimId}}",
+    "attachment_ok": true
+  }
+}
+
+tests {
+  test("예상 응답 확인", function () {
+    expect([201,409]).to.include(res.getStatus());
+    expect(res.getBody().mock).to.equal(true);
+  });
+}

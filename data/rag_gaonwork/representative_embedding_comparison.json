@@ -1,0 +1,1325 @@
+{
+  "inputs_sha256": "515ccc36ebdb39a086f6cac2961efe6c8f2ca4d55506809cb141ad70655d6f06",
+  "clauses": 46,
+  "chunks": 47,
+  "dimensions": 1536,
+  "evidence": "raw cosine, exact WF-05 chunks, no answer or latency evaluation",
+  "models": {
+    "kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097": {
+      "summary": {
+        "questions": 17,
+        "positive_questions": 15,
+        "required_refs": 15,
+        "raw_top1_gold": 13,
+        "raw_top4_gold": 14,
+        "cutoff_top4_gold": 14,
+        "without_gold_candidates_at_cutoff": 1
+      },
+      "threshold": 0.55,
+      "embedding_request_seconds": [
+        13.2975,
+        9.172,
+        8.6149,
+        1.8616
+      ],
+      "rows": [
+        {
+          "id": "admin-exception",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_admin@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_admin@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.7394699770269844
+            },
+            {
+              "ref": "gaonwork_application@v1.0-sim:제5조",
+              "part": 1,
+              "cosine": 0.6014798630911898
+            },
+            {
+              "ref": "gaonwork_application@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.6000186789337688
+            },
+            {
+              "ref": "gaonwork_application@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5992248289835899
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_admin@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.7394699770269844
+            },
+            {
+              "ref": "gaonwork_application@v1.0-sim:제5조",
+              "part": 1,
+              "cosine": 0.6014798630911898
+            },
+            {
+              "ref": "gaonwork_application@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.6000186789337688
+            },
+            {
+              "ref": "gaonwork_application@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5992248289835899
+            }
+          ]
+        },
+        {
+          "id": "application-status",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_application@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_application@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6755176190153873
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6266800087994577
+            },
+            {
+              "ref": "gaonwork_health@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6132503435826324
+            },
+            {
+              "ref": "gaonwork_admin@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.6121115739015027
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_application@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6755176190153873
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6266800087994577
+            },
+            {
+              "ref": "gaonwork_health@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6132503435826324
+            },
+            {
+              "ref": "gaonwork_admin@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.6121115739015027
+            }
+          ]
+        },
+        {
+          "id": "celebration-reissue",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_celebrations@v1.0-sim:제3조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.6665865641115658
+            },
+            {
+              "ref": "gaonwork_service_awards@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.6519930545014714
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5882751061281749
+            },
+            {
+              "ref": "gaonwork_points@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5345973667719462
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.6665865641115658
+            },
+            {
+              "ref": "gaonwork_service_awards@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.6519930545014714
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5882751061281749
+            }
+          ]
+        },
+        {
+          "id": "childcare-schedule",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_childcare@v1.0-sim:제3조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5688669392433253
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.49775493545088906
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.47543608128741993
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.4721082387272589
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5688669392433253
+            }
+          ]
+        },
+        {
+          "id": "family-birth-duplicate",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_family_events@v1.0-sim:제3조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.6598783329358927
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6178644424543607
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.6148825357762957
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.6058789947439567
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.6598783329358927
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6178644424543607
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.6148825357762957
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.6058789947439567
+            }
+          ]
+        },
+        {
+          "id": "health-counselling",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_health@v1.0-sim:제4조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_health@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.6065403196769069
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.5166405449773477
+            },
+            {
+              "ref": "gaonwork_admin@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.4989830877743877
+            },
+            {
+              "ref": "gaonwork_privacy@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.48522354301980497
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_health@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.6065403196769069
+            }
+          ]
+        },
+        {
+          "id": "learning-refund",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_learning@v1.0-sim:제3조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.664124491719324
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5586672800548541
+            },
+            {
+              "ref": "gaonwork_application@v1.0-sim:제5조",
+              "part": 1,
+              "cosine": 0.556268254664135
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5458206930114143
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.664124491719324
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5586672800548541
+            },
+            {
+              "ref": "gaonwork_application@v1.0-sim:제5조",
+              "part": 1,
+              "cosine": 0.556268254664135
+            }
+          ]
+        },
+        {
+          "id": "partners-deadline",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_partners@v1.0-sim:제3조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_partners@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.6627711001975833
+            },
+            {
+              "ref": "gaonwork_partners@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6120760648395541
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5994564165172758
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5848419513605273
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_partners@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.6627711001975833
+            },
+            {
+              "ref": "gaonwork_partners@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6120760648395541
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5994564165172758
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5848419513605273
+            }
+          ]
+        },
+        {
+          "id": "points-expiry",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_points@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_points@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.7417317787315207
+            },
+            {
+              "ref": "gaonwork_points@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.6977513538714476
+            },
+            {
+              "ref": "gaonwork_points@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.6761652111857865
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5832601498776119
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_points@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.7417317787315207
+            },
+            {
+              "ref": "gaonwork_points@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.6977513538714476
+            },
+            {
+              "ref": "gaonwork_points@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.6761652111857865
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5832601498776119
+            }
+          ]
+        },
+        {
+          "id": "privacy-retention",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_privacy@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_privacy@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6342865350963459
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6127485954264471
+            },
+            {
+              "ref": "gaonwork_privacy@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.6117055772875857
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제5조",
+              "part": 1,
+              "cosine": 0.6108706504833398
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_privacy@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6342865350963459
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6127485954264471
+            },
+            {
+              "ref": "gaonwork_privacy@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.6117055772875857
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제5조",
+              "part": 1,
+              "cosine": 0.6108706504833398
+            }
+          ]
+        },
+        {
+          "id": "service-award-missing",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_service_awards@v1.0-sim:제3조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_service_awards@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5969715160307578
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5872795122492764
+            },
+            {
+              "ref": "gaonwork_service_awards@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5713550514699318
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5158429601833572
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_service_awards@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5969715160307578
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5872795122492764
+            },
+            {
+              "ref": "gaonwork_service_awards@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5713550514699318
+            }
+          ]
+        },
+        {
+          "id": "work-taxi-limit",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_work_support@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.63831349901162
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5636147249887266
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.513596990149764
+            },
+            {
+              "ref": "gaonwork_service_awards@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.4857688993288341
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.63831349901162
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5636147249887266
+            }
+          ]
+        },
+        {
+          "id": "family-parent-70",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_family_events@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.6630065366505223
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6063070810126888
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5338076444937983
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5104183070942897
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.6630065366505223
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6063070810126888
+            }
+          ]
+        },
+        {
+          "id": "family-baby-first",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_family_events@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6407786636944581
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6178155422855666
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.6034009803116936
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제1조",
+              "part": 2,
+              "cosine": 0.5970457512167873
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6407786636944581
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6178155422855666
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.6034009803116936
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제1조",
+              "part": 2,
+              "cosine": 0.5970457512167873
+            }
+          ]
+        },
+        {
+          "id": "desk-ambiguous",
+          "verdict": "clarify",
+          "gold": [],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.3988713728942686
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.3815551354575599
+            },
+            {
+              "ref": "gaonwork_points@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.3776107199828171
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.3743658771091875
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "desk-office",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_admin@v1.0-sim:제1조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.4805609333398976
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.47318244036028956
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.46647244751330574
+            },
+            {
+              "ref": "gaonwork_health@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.4612525659810482
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "desk-private",
+          "verdict": "no_evidence",
+          "gold": [],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.5665875913522618
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5383805395771344
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5275373802790548
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5254899290858142
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.5665875913522618
+            }
+          ]
+        }
+      ]
+    },
+    "text-embedding-3-large": {
+      "summary": {
+        "questions": 17,
+        "positive_questions": 15,
+        "required_refs": 15,
+        "raw_top1_gold": 12,
+        "raw_top4_gold": 15,
+        "cutoff_top4_gold": 5,
+        "without_gold_candidates_at_cutoff": 0
+      },
+      "threshold": 0.55,
+      "embedding_request_seconds": [
+        2.389,
+        2.407,
+        2.102
+      ],
+      "rows": [
+        {
+          "id": "admin-exception",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_admin@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_admin@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6054086668694657
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5003493965452082
+            },
+            {
+              "ref": "gaonwork_application@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.458971005043302
+            },
+            {
+              "ref": "gaonwork_admin@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.44866910784698655
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_admin@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.6054086668694657
+            }
+          ]
+        },
+        {
+          "id": "application-status",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_application@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_application@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5953133950341769
+            },
+            {
+              "ref": "gaonwork_admin@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.5397842759981483
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.48148259698100077
+            },
+            {
+              "ref": "gaonwork_privacy@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.47448206766362894
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_application@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5953133950341769
+            }
+          ]
+        },
+        {
+          "id": "celebration-reissue",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_celebrations@v1.0-sim:제3조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.4289593884863462
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.4287448093793396
+            },
+            {
+              "ref": "gaonwork_service_awards@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.39812094429394596
+            },
+            {
+              "ref": "gaonwork_admin@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.382623379988252
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "childcare-schedule",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_childcare@v1.0-sim:제3조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.35589867047151846
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.35059224806932604
+            },
+            {
+              "ref": "gaonwork_admin@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.28641176435112675
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.2746818154701123
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "family-birth-duplicate",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_family_events@v1.0-sim:제3조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.525564907970138
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5228440844160761
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.4876162328337138
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제1조",
+              "part": 2,
+              "cosine": 0.47365331795991633
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "health-counselling",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_health@v1.0-sim:제4조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_health@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.5680078716657584
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.38245198220093934
+            },
+            {
+              "ref": "gaonwork_privacy@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.379363908955856
+            },
+            {
+              "ref": "gaonwork_privacy@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.37630973674184875
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_health@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.5680078716657584
+            }
+          ]
+        },
+        {
+          "id": "learning-refund",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_learning@v1.0-sim:제3조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5563706342375889
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.437030539893736
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.4269590239760628
+            },
+            {
+              "ref": "gaonwork_application@v1.0-sim:제5조",
+              "part": 1,
+              "cosine": 0.40845710408229013
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.5563706342375889
+            }
+          ]
+        },
+        {
+          "id": "partners-deadline",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_partners@v1.0-sim:제3조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_partners@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.511599923202134
+            },
+            {
+              "ref": "gaonwork_partners@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5004390696481741
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.476462471795469
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.4421679889424325
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "points-expiry",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_points@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_points@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5823515431641404
+            },
+            {
+              "ref": "gaonwork_points@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.4659539778088997
+            },
+            {
+              "ref": "gaonwork_points@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.4323419197991268
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.41156211603043824
+            }
+          ],
+          "returned_at_cutoff": [
+            {
+              "ref": "gaonwork_points@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5823515431641404
+            }
+          ]
+        },
+        {
+          "id": "privacy-retention",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_privacy@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_privacy@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5052544622824348
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.4758807931474343
+            },
+            {
+              "ref": "gaonwork_application@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.4422867266973128
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.41901714357412345
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "service-award-missing",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_service_awards@v1.0-sim:제3조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_service_awards@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.4483623423136325
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.4476580738102502
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.3847696031290156
+            },
+            {
+              "ref": "gaonwork_service_awards@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.38016283710772936
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "work-taxi-limit",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_work_support@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.44119002266060464
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.33833228964151835
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.294138726437428
+            },
+            {
+              "ref": "gaonwork_health@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.22858604873754784
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "family-parent-70",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_family_events@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.5108987894349254
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.3885841499116373
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.380568164598945
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.36466614622475446
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "family-baby-first",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_family_events@v1.0-sim:제2조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.4848093766284833
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.4198326695392057
+            },
+            {
+              "ref": "gaonwork_service_awards@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.41640810206942414
+            },
+            {
+              "ref": "gaonwork_family_events@v1.0-sim:제2조",
+              "part": 1,
+              "cosine": 0.4132002683344026
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "desk-ambiguous",
+          "verdict": "clarify",
+          "gold": [],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.23382115064029704
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.22038252531173316
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.2039529658001935
+            },
+            {
+              "ref": "gaonwork_points@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.1856760945844444
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "desk-office",
+          "verdict": "ok",
+          "gold": [
+            "gaonwork_admin@v1.0-sim:제1조"
+          ],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_admin@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.32851000529694196
+            },
+            {
+              "ref": "gaonwork_health@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.3026970905269949
+            },
+            {
+              "ref": "gaonwork_celebrations@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.2582242896263178
+            },
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.2546193944147859
+            }
+          ],
+          "returned_at_cutoff": []
+        },
+        {
+          "id": "desk-private",
+          "verdict": "no_evidence",
+          "gold": [],
+          "raw_top4": [
+            {
+              "ref": "gaonwork_work_support@v1.0-sim:제4조",
+              "part": 1,
+              "cosine": 0.3772118747312462
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.32754314690655595
+            },
+            {
+              "ref": "gaonwork_childcare@v1.0-sim:제3조",
+              "part": 1,
+              "cosine": 0.2992839963530838
+            },
+            {
+              "ref": "gaonwork_learning@v1.0-sim:제1조",
+              "part": 1,
+              "cosine": 0.2983624577891193
+            }
+          ],
+          "returned_at_cutoff": []
+        }
+      ]
+    }
+  }
+}

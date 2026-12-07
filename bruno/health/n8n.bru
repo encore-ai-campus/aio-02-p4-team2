@@ -1,0 +1,19 @@
+meta {
+  name: 로컬 n8n 연결 확인
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{n8nBase}}/healthz
+  body: none
+  auth: none
+}
+
+tests {
+  test("n8n이 준비되어 있음", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().status).to.equal("ok");
+    expect(req.getUrl()).to.equal("http://127.0.0.1:" + bru.getProcessEnv("POLICYFLOW_N8N_PORT") + "/healthz");
+  });
+}

@@ -1,0 +1,18 @@
+{
+  "legacy_model": "text-embedding-3-large",
+  "legacy_immutable_rows": 5,
+  "role": "read-only donor, existing 2 synthetic team docs",
+  "sha256_before_reindex": "3fdcc2c8bcdda3735358f8ac9931e0c4e134b5b8edc4b5785a4e7917565f4cd3",
+  "sha256_after_reindex": "3fdcc2c8bcdda3735358f8ac9931e0c4e134b5b8edc4b5785a4e7917565f4cd3",
+  "wf05_cli_exit": 0,
+  "kure_counts": {
+    "SME-01": {
+      "documents": 12,
+      "chunks": 47
+    },
+    "policyflow_demo": {
+      "documents": 2,
+      "chunks": 5
+    }
+  }
+}

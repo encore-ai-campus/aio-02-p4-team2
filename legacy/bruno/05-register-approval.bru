@@ -1,0 +1,32 @@
+meta {
+  name: 모의 인사팀 승인 등록
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{mockBase}}/admin/decisions
+  body: json
+  auth: none
+}
+
+headers {
+  X-Admin-Key: {{mockAdminKey}}
+  Idempotency-Key: {{caseRun}}-approval
+}
+
+body:json {
+  {
+    "claim_id": "{{claimId}}",
+    "decision": "approve",
+    "approved_at": "2026-12-02T09:15:00+09:00"
+  }
+}
+
+tests {
+  test("예상 응답 확인", function () {
+    expect([201,409]).to.include(res.getStatus());
+    expect(res.getBody().mock).to.equal(true);
+    expect(res.getBody().decision).to.equal("approve");
+  });
+}

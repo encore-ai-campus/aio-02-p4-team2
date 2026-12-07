@@ -1,0 +1,523 @@
+{
+  "datasets": {
+    "representative_cases.jsonl": "3cc206e6e02de593163beada5a3a1f2cca11b45c1b352ebfa1a58fdfce95e5a0",
+    "supplies_cases.jsonl": "f362aa22d82589b830734d0fbc89f3bc59bf36dc790773445adca12f7a7c09f7"
+  },
+  "scope": "Authenticated local n8n WF00, full response wall time",
+  "rows": [
+    {
+      "id": "admin-exception",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_admin@v1.0-sim:제2조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_admin@v1.0-sim:제2조"
+      ],
+      "required_facts": [
+        "10영업일",
+        "통지 다음 날"
+      ],
+      "found_facts": [
+        "10영업일",
+        "통지 다음 날"
+      ],
+      "reply": "예외 신청은 사유, 적용받으려는 항목, 원 신청번호를 복지 포털에 남깁니다. 피플운영과 해당 예산 담당자가 누락·기한 경과·거점 차이 등 사유를 검토합니다. 예외 결과는 승인 기록에 남기며 같은 유형의 다른 직원에게 자동 적용하지 않습니다. 결과에 이의를 신청하려는 직원은 통지 다음 날부터 10영업일 내 원 신청 건에서 재검토를 요청할 수 있습니다.",
+      "ms": 777.38,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "application-status",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_application@v1.0-sim:제2조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_application@v1.0-sim:제2조",
+        "gaonwork_admin@v1.0-sim:제1조"
+      ],
+      "required_facts": [
+        "복지 포털",
+        "신청번호",
+        "제출"
+      ],
+      "found_facts": [
+        "복지 포털",
+        "신청번호",
+        "제출"
+      ],
+      "reply": "복지 포털의 복지 신청 메뉴에서 항목을 선택하고 필요한 정보만 기입합니다. 최초 정상 제출 시 신청번호를 받습니다. 상태는 임시저장, 제출, 보완 요청, 검토 중, 승인, 반려, 지급 확인으로 구분합니다. 포털 장애 시 피플운영에 제목과 신청번호 또는 문제 발생 시각만 전달하고 지정된 대체 제출 경로를 안내받습니다. 채팅에 증빙 파일이나 개인 식별값을 붙이지 않습니다.\n\n| 역할 | 확인 범위 | 일반 문의를 보낼 곳 |\n|---|---|---|\n| 피플운영 | 재직, 기준일, 가족·경조 증빙, 중복 확인, 제도 승인 | 복지 포털의 복지 제도 문의 |\n| 재무 | 지급 회차, 정산 자료, 지급 오류 | 신청 상세의 정산 문의 |\n| 총무 | 시설, 안전귀가, 식사비, 제휴, 상품권, 동호회 | 복지 포털의 총무 요청 |\n| 팀 관리자 | 업무의 관련성, 현장 일정, 근무조정 | 소속 팀의 내부 승인 경로 |\n\n개인 신청의 상태·사유는 신청번호를 확인한 뒤 해당 담당자에게 문의합니다. 가족 서류·전화번호·계좌번호는 챗봇 대화의 인수인계 메시지에 포함하지 않습니다.",
+      "ms": 4870.18,
+      "accurate": false,
+      "useful_within_5s": false
+    },
+    {
+      "id": "celebration-reissue",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_celebrations@v1.0-sim:제3조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_celebrations@v1.0-sim:제3조"
+      ],
+      "required_facts": [
+        "총무",
+        "재발급"
+      ],
+      "found_facts": [
+        "총무",
+        "재발급"
+      ],
+      "reply": "상품권이 수신되지 않으면 포털의 지급 안내번호와 연락처 수정 여부를 총무에 알립니다. 총무는 공급처의 활성화·사용 여부·재발급 조건을 확인합니다. 수령 여부나 개인의 실제 상품권 번호는 공개 채팅에서 확인하지 않습니다. 공급처 장애로 발송일이 바뀌면 공지의 새 일정을 적용합니다.",
+      "ms": 536.37,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "childcare-schedule",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_childcare@v1.0-sim:제3조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_childcare@v1.0-sim:제3조"
+      ],
+      "required_facts": [
+        "팀 관리자",
+        "시차 출퇴근"
+      ],
+      "found_facts": [
+        "팀 관리자",
+        "시차 출퇴근"
+      ],
+      "reply": "돌봄 공백이 생긴 직원은 업무 일정 범위에서 팀 관리자에게 시차 출퇴근 또는 일시적 재택근무를 요청할 수 있습니다. 가능한 경우 이용 전, 긴급한 경우 당일 시작 전 알립니다. 관리자와 피플운영이 팀 운영 및 보호된 개인 상황을 고려해 조정합니다. 현장 근무가 필요한 직원은 교대나 일정 조정 가능성을 함께 확인합니다. 개인의 휴가·휴직 제도 적용은 공식 인사 채널에서 안내합니다.",
+      "ms": 510.45,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "family-birth-duplicate",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_family_events@v1.0-sim:제3조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_family_events@v1.0-sim:제3조"
+      ],
+      "required_facts": [
+        "한 건",
+        "대표"
+      ],
+      "found_facts": [
+        "한 건",
+        "대표"
+      ],
+      "reply": "결혼·출생·사망은 사유 발생일부터 90일 이내에 신청합니다. 출생과 첫돌은 서로 다른 사유로 등록하되 신청 시 각각의 기준을 확인합니다. 사내 부부가 동일한 자녀 출생·첫돌 또는 동일한 가족 사유를 신청하는 경우에는 가온워크 가상 시연 기준으로 한 건만 지급하고 누가 대표로 신청할지 선택합니다. 한 사람의 가족 안에서 사유가 서로 다를 때는 피플운영이 별개 사유로 구분할 수 있는지 확인합니다.",
+      "ms": 3624.05,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "health-counselling",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_health@v1.0-sim:제4조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_health@v1.0-sim:제4조"
+      ],
+      "required_facts": [
+        "상담 내용",
+        "받지 않습니다"
+      ],
+      "found_facts": [
+        "상담 내용",
+        "받지 않습니다"
+      ],
+      "reply": "직원 본인은 제휴 전문 상담기관을 연 3회까지 회사 지원으로 이용할 수 있습니다. 복지 포털에서 기관 연락 경로를 확인하고 본인이 예약합니다. 추가 이용은 기관 안내에 따라 별도로 선택합니다. 회사는 배정 횟수·익명 통계·정산에 필요한 최소 정보만 받으며 상담 내용이나 진단 기록을 받지 않습니다. 긴급 의료 지원 제도가 필요한 경우 기관의 공식 안내를 확인합니다.",
+      "ms": 544.46,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "learning-refund",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_learning@v1.0-sim:제3조"
+      ],
+      "http": 200,
+      "actual": "no_evidence",
+      "code": "no_evidence",
+      "employee_refs": [],
+      "required_facts": [
+        "부분 환불",
+        "최종 본인 부담액"
+      ],
+      "found_facts": [],
+      "reply": "이 질문을 직접 뒷받침하는 가온워크 복지 규정을 찾지 못했어요.",
+      "ms": 474.78,
+      "accurate": false,
+      "useful_within_5s": false
+    },
+    {
+      "id": "partners-deadline",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_partners@v1.0-sim:제3조"
+      ],
+      "http": 200,
+      "actual": "no_evidence",
+      "code": "no_evidence",
+      "employee_refs": [],
+      "required_facts": [
+        "30일",
+        "총무"
+      ],
+      "found_facts": [],
+      "reply": "이 질문을 직접 뒷받침하는 가온워크 복지 규정을 찾지 못했어요.",
+      "ms": 490.33,
+      "accurate": false,
+      "useful_within_5s": false
+    },
+    {
+      "id": "points-expiry",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_points@v1.0-sim:제2조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_points@v1.0-sim:제2조"
+      ],
+      "required_facts": [
+        "12월 31일",
+        "그해"
+      ],
+      "found_facts": [
+        "12월 31일",
+        "그해"
+      ],
+      "reply": "복지포인트는 그해 12월 31일까지 인증된 복지몰의 승인 상품을 결제하는 데 사용할 수 있습니다. 남은 포인트를 현금으로 전환하거나 임직원 개인 간 양도하는 제도는 제공하지 않습니다. 포인트 잔액과 주문 상태는 인증된 복지몰의 개인 화면에서 확인합니다. 챗봇은 개인의 잔액·구매 내역을 조회하지 않습니다.",
+      "ms": 536.89,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "privacy-retention",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_privacy@v1.0-sim:제2조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_privacy@v1.0-sim:제2조"
+      ],
+      "required_facts": [
+        "지급 또는 반려 확정 후 90일",
+        "보존 여부를 재검토"
+      ],
+      "found_facts": [
+        "지급 또는 반려 확정 후 90일",
+        "보존 여부를 재검토"
+      ],
+      "reply": "가족·건강 등 상세 증빙 파일은 보호 저장소에 두고 업무 완료 후 원본 열람 필요성을 주기적으로 확인합니다. 원본 파일의 가상 시연의 운영상 기본 보존 기간은 지급 또는 반려 확정 후 90일입니다. 이의·분쟁·정산 보류 건은 담당자 판단으로 보존 여부를 재검토합니다. 비용 확인·회계 자료의 별도 보관 기준은 재무와 피플운영이 승인한 정책에 따릅니다. 업무 상태·승인 시각·규정 버전과 원본 증빙은 서로 다른 접근 권한으로 관리합니다.",
+      "ms": 449.36,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "service-award-missing",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_service_awards@v1.0-sim:제3조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_service_awards@v1.0-sim:제3조"
+      ],
+      "required_facts": [
+        "피플운영",
+        "지급 안내번호"
+      ],
+      "found_facts": [
+        "피플운영",
+        "지급 안내번호"
+      ],
+      "reply": "회사 지급 안내를 받은 뒤 상품권이 전달되지 않았으면 지급 안내번호를 피플운영에 알려 재발급 가능 여부를 확인합니다. 미사용 상품권의 양도, 재발급, 정산 처리는 공급처 조건과 회사 승인에 따릅니다. 기지급 구간의 중복 포상은 하지 않습니다.",
+      "ms": 482.57,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "work-taxi-limit",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_work_support@v1.0-sim:제2조"
+      ],
+      "http": 200,
+      "actual": "no_evidence",
+      "code": "no_evidence",
+      "employee_refs": [],
+      "required_facts": [
+        "30,000원",
+        "22시 이후"
+      ],
+      "found_facts": [],
+      "reply": "이 질문을 직접 뒷받침하는 가온워크 복지 규정을 찾지 못했어요.",
+      "ms": 4319.32,
+      "accurate": false,
+      "useful_within_5s": false
+    },
+    {
+      "id": "family-parent-70",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_family_events@v1.0-sim:제2조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_family_events@v1.0-sim:제2조"
+      ],
+      "required_facts": [
+        "부모 칠순",
+        "100,000원"
+      ],
+      "found_facts": [
+        "부모 칠순",
+        "100,000원"
+      ],
+      "reply": "부모 칠순은 부모 출생연도에 70을 더한 해, 첫돌은 자녀 출생연도에 1을 더한 해가 지원 대상입니다. 각각 대상 연도의 1월 1일부터 12월 31일까지 신청합니다. 부모 칠순 지원금과 자녀 첫돌 지원금은 각각 100,000원 정액입니다. 돌잔치 행사비 영수증은 요청하지 않습니다. 같은 직원이 같은 대상자에 대해 같은 사유로 신청하는 지급은 한 번입니다.",
+      "ms": 3570.8,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "family-baby-first",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_family_events@v1.0-sim:제2조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_family_events@v1.0-sim:제2조"
+      ],
+      "required_facts": [
+        "자녀 첫돌",
+        "100,000원"
+      ],
+      "found_facts": [
+        "자녀 첫돌",
+        "100,000원"
+      ],
+      "reply": "부모 칠순은 부모 출생연도에 70을 더한 해, 첫돌은 자녀 출생연도에 1을 더한 해가 지원 대상입니다. 각각 대상 연도의 1월 1일부터 12월 31일까지 신청합니다. 부모 칠순 지원금과 자녀 첫돌 지원금은 각각 100,000원 정액입니다. 돌잔치 행사비 영수증은 요청하지 않습니다. 같은 직원이 같은 대상자에 대해 같은 사유로 신청하는 지급은 한 번입니다.",
+      "ms": 496.11,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "desk-ambiguous",
+      "group": null,
+      "expected": "clarify",
+      "gold": [],
+      "http": 200,
+      "actual": "clarify",
+      "code": "clarification_needed",
+      "employee_refs": [],
+      "required_facts": [],
+      "found_facts": [],
+      "reply": "회사에서 쓰는 비품인가요, 개인 소유의 가구인가요?",
+      "ms": 237.46,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "desk-office",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_admin@v1.0-sim:제1조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_admin@v1.0-sim:제1조"
+      ],
+      "required_facts": [
+        "시설",
+        "복지 포털의 총무 요청"
+      ],
+      "found_facts": [
+        "시설",
+        "복지 포털의 총무 요청"
+      ],
+      "reply": "사무실 시설 문의는 복지 포털의 총무 요청으로 총무에 접수하세요.",
+      "ms": 531.44,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "desk-private",
+      "group": null,
+      "expected": "no_evidence",
+      "gold": [],
+      "http": 200,
+      "actual": "no_evidence",
+      "code": "no_evidence",
+      "employee_refs": [],
+      "required_facts": [],
+      "found_facts": [],
+      "reply": "이 질문을 직접 뒷받침하는 가온워크 복지 규정을 찾지 못했어요.",
+      "ms": 203.61,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "supplies-out-of-stock",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_work_support@v1.0-sim:제5조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_work_support@v1.0-sim:제5조"
+      ],
+      "required_facts": [
+        "간식·음료",
+        "총무",
+        "공용 예산"
+      ],
+      "found_facts": [
+        "간식·음료",
+        "총무",
+        "공용 예산"
+      ],
+      "reply": "업무 거점별 간식·음료는 총무가 월별 공용 예산에서 운영합니다. 공용품 보충은 해당 거점의 총무에 문의하세요.",
+      "ms": 477.96,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "supplies-personal-charge",
+      "group": null,
+      "expected": "no_evidence",
+      "gold": [],
+      "http": 200,
+      "actual": "no_evidence",
+      "code": "no_evidence",
+      "employee_refs": [],
+      "required_facts": [],
+      "found_facts": [],
+      "reply": "이 질문을 직접 뒷받침하는 가온워크 복지 규정을 찾지 못했어요.",
+      "ms": 202.38,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "supplies-actual-stock",
+      "group": null,
+      "expected": "no_evidence",
+      "gold": [],
+      "http": 200,
+      "actual": "no_evidence",
+      "code": "no_evidence",
+      "employee_refs": [],
+      "required_facts": [],
+      "found_facts": [],
+      "reply": "이 질문을 직접 뒷받침하는 가온워크 복지 규정을 찾지 못했어요.",
+      "ms": 211.7,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "supplies-ambiguous-coffee",
+      "group": null,
+      "expected": "clarify",
+      "gold": [],
+      "http": 200,
+      "actual": "clarify",
+      "code": "clarification_needed",
+      "employee_refs": [],
+      "required_facts": [],
+      "found_facts": [],
+      "reply": "사무실 공용 간식·음료 보충 문의인가요, 개인 구매 비용 문의인가요?",
+      "ms": 199.13,
+      "accurate": true,
+      "useful_within_5s": true
+    },
+    {
+      "id": "supplies-beans-refill",
+      "group": null,
+      "expected": "ok",
+      "gold": [
+        "gaonwork_work_support@v1.0-sim:제5조"
+      ],
+      "http": 200,
+      "actual": "ok",
+      "code": null,
+      "employee_refs": [
+        "gaonwork_work_support@v1.0-sim:제5조"
+      ],
+      "required_facts": [
+        "간식·음료",
+        "총무",
+        "공용 예산"
+      ],
+      "found_facts": [
+        "간식·음료",
+        "총무",
+        "공용 예산"
+      ],
+      "reply": "업무 거점별 간식·음료는 총무가 월별 공용 예산에서 운영합니다. 공용품 보충은 해당 거점의 총무에 문의하세요.",
+      "ms": 478.38,
+      "accurate": true,
+      "useful_within_5s": true
+    }
+  ]
+}

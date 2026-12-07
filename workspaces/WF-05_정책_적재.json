@@ -1,0 +1,430 @@
+{
+  "id": "PolicyRagIngest1",
+  "name": "WF-05 수동 · 정책 적재",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "PolicyFlowError1"
+  },
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "63660000-0f00-4000-8000-000000000002",
+      "name": "수동 적재",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/data/policies/*.md",
+        "options": {}
+      },
+      "id": "63660000-0f00-4000-8000-000000000003",
+      "name": "정책 파일 읽기",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "markdown",
+        "options": {}
+      },
+      "id": "63660000-0f00-4000-8000-000000000004",
+      "name": "정책 텍스트 추출",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { getEncoding } = require('js-tiktoken');\nconst { parseDocument } = require('yaml');\n\nconst encoder = getEncoding('cl100k_base');\nconst countTokens = (text) => encoder.encode(text, [], []).length;\nconst target = 350;\nconst maxTokens = 600;\nconst maxOverlap = 60;\nconst files = $('정책 파일 읽기').all();\nconst fields = ['doc_id', 'title', 'version', 'effective_from', 'effective_to',\n  'approval_status', 'legal_entity', 'audience', 'category'];\nconst personalFormat = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|\\b\\d{6}[- ]?[1-8]\\d{6}\\b|(?:\\+82[- ]?)?0?1[016789][- ]?\\d{3,4}[- ]?\\d{4}\\b/i;\nconst skipCodes = new Set(['invalid_metadata', 'unapproved', 'personal_data_pattern',\n  'missing_clauses', 'duplicate_clause', 'chunk_limit', 'invalid_file']);\n\nfunction fail(code) {\n  throw new Error(code);\n}\n\nfunction isDate(value) {\n  if (typeof value !== 'string' || !/^[1-9]\\d{3}-\\d{2}-\\d{2}$/.test(value)) return false;\n  const date = new Date(value + 'T00:00:00Z');\n  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;\n}\n\nfunction parsePolicy(text, fileName) {\n  if (typeof text !== 'string' || !fileName || !/^[^\\\\/]+\\.md$/i.test(fileName)) fail('invalid_file');\n  const normalized = text.replace(/^\\uFEFF/, '').replace(/\\r\\n?/g, '\\n');\n  const front = normalized.match(/^---[ \\t]*\\n([\\s\\S]+?)\\n---[ \\t]*(?:\\n|$)/);\n  if (!front) fail('invalid_metadata');\n\n  const parsed = parseDocument(front[1], { uniqueKeys: true, logLevel: 'silent' });\n  if (parsed.errors.length) fail('invalid_metadata');\n  const metadata = parsed.toJS({ maxAliasCount: 0 });\n  if (!metadata || typeof metadata !== 'object' || fields.some((field) => !Object.hasOwn(metadata, field))) {\n    fail('invalid_metadata');\n  }\n  const doc = Object.fromEntries(fields.map((field) => [field, metadata[field]]));\n  const keys = ['doc_id', 'version', 'legal_entity', 'audience', 'category'];\n  if (keys.some((key) => typeof doc[key] !== 'string' || !/^[a-zA-Z0-9_.-]{1,96}$/.test(doc[key])) ||\n      typeof doc.title !== 'string' || !doc.title.trim() || countTokens(doc.title) > 100 ||\n      !isDate(doc.effective_from) ||\n      (doc.effective_to !== null && (!isDate(doc.effective_to) || doc.effective_to < doc.effective_from))) {\n    fail('invalid_metadata');\n  }\n  if (doc.approval_status !== 'approved') fail('unapproved');\n\n  const markdown = normalized.slice(front[0].length);\n  if (personalFormat.test(markdown) || personalFormat.test(doc.title) || personalFormat.test(fileName)) {\n    fail('personal_data_pattern');\n  }\n  return { doc: { ...doc, source_ref: 'data/policies/' + fileName }, markdown };\n}\n\nfunction fitLength(chars, accepts) {\n  let low = 0;\n  let high = chars.length;\n  while (low < high) {\n    const midway = Math.ceil((low + high) / 2);\n    if (accepts(midway)) low = midway;\n    else high = midway - 1;\n  }\n  return low;\n}\n\nfunction previousOverlap(text) {\n  const chars = Array.from(text);\n  const length = fitLength(chars, (size) => countTokens(chars.slice(chars.length - size).join('')) <= maxOverlap);\n  return chars.slice(chars.length - length).join('');\n}\n\nfunction splitClause(heading, body, clause) {\n  const prefix = heading + '\\n\\n';\n  if (!body || countTokens(prefix) >= target - maxOverlap) fail('chunk_limit');\n  const whole = prefix + body;\n  if (countTokens(whole) <= target) {\n    return [{ clause, part: 1, text: whole, tokens: countTokens(whole), overlap_tokens: 0 }];\n  }\n\n  let remaining = body;\n  let overlap = '';\n  const chunks = [];\n  while (remaining) {\n    const chars = Array.from(remaining);\n    const repeated = overlap ? overlap + '\\n' : '';\n    const accepted = (size) => countTokens(prefix + repeated + chars.slice(0, size).join('')) <= target;\n    let cut = fitLength(chars, accepted);\n    if (cut === 0) fail('chunk_limit');\n    if (cut < chars.length) {\n      const window = chars.slice(0, cut).join('');\n      const boundaries = [...window.matchAll(/\\n\\n|\\n|[.!?。]\\s/g)];\n      const last = boundaries.at(-1);\n      if (last && last.index >= window.length * 0.68) {\n        cut = Array.from(window.slice(0, last.index + last[0].length)).length;\n      }\n    }\n\n    const segment = chars.slice(0, cut).join('');\n    const text = prefix + repeated + segment;\n    const tokens = countTokens(text);\n    const overlapTokens = countTokens(overlap);\n    if (!segment.trim() || tokens > maxTokens || overlapTokens > maxOverlap) fail('chunk_limit');\n    const tail = chars.slice(cut).join('');\n    remaining = tail.trimStart();\n    const separator = tail.slice(0, tail.length - remaining.length);\n    const displayText = (chunks.length === 0 ? prefix : '') + segment + separator;\n    chunks.push({ clause, part: chunks.length + 1, text, tokens, overlap_tokens: overlapTokens, display_text: displayText });\n    overlap = previousOverlap(segment);\n  }\n  return chunks;\n}\n\nconst plans = $input.all().map((item, index) => {\n  try {\n    const { doc, markdown } = parsePolicy(item.json.markdown, files[index]?.binary?.data?.fileName);\n    const headings = [...markdown.matchAll(/^##[ \\t]+(.+?)[ \\t]*$/gm)];\n    if (headings.length === 0) fail('missing_clauses');\n    const seen = new Set();\n    const chunks = headings.flatMap((heading, sectionIndex) => {\n      const name = heading[1].trim();\n      const clause = name.match(/^제\\s*\\d+\\s*조/)?.[0].replace(/\\s+/g, '') ?? name;\n      if (seen.has(clause)) fail('duplicate_clause');\n      seen.add(clause);\n      const body = markdown.slice(heading.index + heading[0].length, headings[sectionIndex + 1]?.index).trim();\n      return splitClause(name, body, clause);\n    });\n    return { status: 'ready', document: doc, chunks };\n  } catch (error) {\n    const code = skipCodes.has(error.message) ? error.message : 'invalid_metadata';\n    return { status: 'skipped', code, chunks: 0 };\n  }\n});\n\nconst occurrences = new Map();\nfor (const plan of plans) {\n  if (plan.status === 'ready') {\n    const id = plan.document.doc_id;\n    occurrences.set(id, (occurrences.get(id) ?? 0) + 1);\n  }\n}\nreturn plans.map((plan, index) => ({\n  json: plan.status === 'ready' && occurrences.get(plan.document.doc_id) > 1\n    ? { status: 'skipped', doc_id: plan.document.doc_id, code: 'duplicate_document', chunks: 0 }\n    : plan,\n  pairedItem: { item: index },\n}));",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "63660000-0f00-4000-8000-000000000005",
+      "name": "메타데이터 검사와 조항 청킹",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "63660000-0f00-4000-8000-000000000006",
+      "name": "정책별 반복",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "63660000-0f00-4000-8000-000000000007",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "ready",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "63660000-0f00-4000-8000-000000000008",
+      "name": "적재 가능",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { document, chunks } = $input.first().json;\n// Keep the approved chunk unchanged. Render only the three pinned Markdown tables for the embedding request.\nconst approvedTables = {\n  gaonwork_admin: {\"start\": 2, \"end\": 8, \"source\": \"제1조 문의 및 업무 담당 구분\\n\\n| 역할 | 확인 범위 | 일반 문의를 보낼 곳 |\\n|---|---|---|\\n| 피플운영 | 재직, 기준일, 가족·경조 증빙, 중복 확인, 제도 승인 | 복지 포털의 복지 제도 문의 |\\n| 재무 | 지급 회차, 정산 자료, 지급 오류 | 신청 상세의 정산 문의 |\\n| 총무 | 시설, 안전귀가, 식사비, 제휴, 상품권, 동호회 | 복지 포털의 총무 요청 |\\n| 팀 관리자 | 업무의 관련성, 현장 일정, 근무조정 | 소속 팀의 내부 승인 경로 |\\n\\n개인 신청의 상태·사유는 신청번호를 확인한 뒤 해당 담당자에게 문의합니다. 가족 서류·전화번호·계좌번호는 챗봇 대화의 인수인계 메시지에 포함하지 않습니다.\"},\n  gaonwork_family_events: {\"start\": 4, \"end\": 9, \"source\": \"제1조 회사 경조금 항목과 금액\\n\\n경조사유를 확인한 뒤 표의 회사 정액 경조금을 적용합니다. 행사비, 장례비 또는 식대의 실비 정산을 청구하는 제도와 구분합니다. 부의금·화환을 중복 제공하는 별도 약정은 이 가상 시연 범위에 포함하지 않습니다.\\n\\n| 경조 사유 | 대상 | 회사 정액 | 기준일 | 예시 증빙 |\\n|---|---|---:|---|---|\\n| 부모 칠순 | 직원 본인의 부모 | 100,000원 | 부모 출생연도 +70이 되는 해 | 가족관계 확인 서류 |\\n| 자녀 첫돌 | 직원의 등록된 자녀 | 100,000원 | 자녀 출생연도 +1이 되는 해 | 가족관계 확인 서류 |\\n| 본인 결혼 | 직원 본인 | 200,000원 | 예식일 또는 회사가 확인한 신고일 중 최초 신청 기준일 | 날짜를 확인할 수 있는 초대장 또는 확인 서류 |\\n\"},\n  gaonwork_service_awards: {\"start\": 4, \"end\": 9, \"source\": \"제1조 기본 포상 표\\n\\n근속 기준일에 재직 중인 직원을 대상으로 각 구간 최초 도달 시 한 번 지급합니다. 회사 포상은 아래 가상 기준을 적용합니다.\\n\\n| 확인된 근속 구간 | 회사 포상 | 확인 부서 |\\n|---|---:|---|\\n| 3년 | 상품권 100,000원 | 피플운영 |\\n| 5년 | 상품권 250,000원 | 피플운영 |\\n| 10년 | 상품권 500,000원 | 피플운영 |\"},\n};\nconst table = document?.version === 'v1.0-sim' && Object.hasOwn(approvedTables, document.doc_id)\n  ? approvedTables[document.doc_id] : null;\nlet tableChunk;\nif (table) {\n  const candidates = chunks.filter(chunk => chunk.clause === '제1조' && chunk.part === 1);\n  if (document.legal_entity !== 'SME-01' || document.audience !== 'employee' ||\n      document.approval_status !== 'approved' || document.effective_from !== '2027-01-01' ||\n      document.effective_to !== null || document.source_ref !== 'data/policies/' + document.doc_id + '.md' ||\n      candidates.length !== 1 || candidates[0].text !== table.source) {\n    throw new Error('Approved table input changed for ' + document.doc_id + ' ' + document.version);\n  }\n  tableChunk = candidates[0];\n}\n\nfunction embeddingText(chunk) {\n  if (chunk !== tableChunk) return chunk.text;\n  const lines = chunk.text.split('\\n');\n  const rendered = lines.slice(table.start, table.end).filter((_, row) => row !== 1).map(line =>\n    line.slice(1, -1).split('|').map(cell => cell.trim()).join('\\t'));\n  return [...lines.slice(0, table.start), ...rendered, ...lines.slice(table.end)].join('\\n');\n}\n// Reserve space for the model, dimensions and input keys in the JSON body.\nconst maxBatchBytes = 255_000;\nconst batches = [];\nlet offset = 0;\nlet texts = [];\nlet bytes = 0;\nfor (const chunk of chunks) {\n  const text = embeddingText(chunk);\n  const textBytes = Buffer.byteLength(JSON.stringify(text), 'utf8') + 1;\n  if (texts.length === 32 || (texts.length && bytes + textBytes > maxBatchBytes)) {\n    batches.push({ json: { offset, texts }, pairedItem: { item: 0 } });\n    offset += texts.length;\n    texts = [];\n    bytes = 0;\n  }\n  texts.push(text);\n  bytes += textBytes;\n}\nif (texts.length) batches.push({ json: { offset, texts }, pairedItem: { item: 0 } });\nreturn batches;",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "63660000-0f00-4000-8000-000000000018",
+      "name": "문서 임베딩 배치 준비",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://embedding-kure:8090/v1/embeddings",
+        "authentication": "none",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097', dimensions: 1536, input: $json.texts }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 60000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 0
+            }
+          }
+        }
+      },
+      "id": "63660000-0f00-4000-8000-000000000009",
+      "name": "문서 임베딩",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        120
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "function normalizeVector(vector) {\n  if (!Array.isArray(vector) || vector.length !== 1536 ||\n      vector.some((entry) => typeof entry !== 'number' || !Number.isFinite(entry))) return null;\n  if (vector.slice(1024).some(entry => entry !== 0)) return null;\n  const length = Math.hypot(...vector);\n  if (!Number.isFinite(length) || length === 0) return null;\n  return vector.map((entry) => entry / length);\n}\nconst plan = $('정책별 반복').itemMatching(0).json;\nconst fail = (code) => [{ json: {\n  status: 'unavailable', code, doc_id: plan.document.doc_id, version: plan.document.version, chunks: 0,\n} }];\n\nconst vectors = new Map();\nfor (const [itemIndex, { json: http }] of $input.all().entries()) {\n  const batch = $('문서 임베딩 배치 준비').itemMatching(itemIndex).json;\n  if (http.statusCode !== 200) return fail(typeof http.statusCode === 'number' ? 'embedding_http_' + http.statusCode : 'embedding_transport');\n  if (http.body?.model !== 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097') return fail('embedding_model_mismatch');\n  const entries = http.body.data;\n  if (!Array.isArray(entries) || entries.length !== batch.texts.length) return fail('embedding_count_mismatch');\n  for (const entry of entries) {\n    const { index, embedding } = entry ?? {};\n    const vector = normalizeVector(embedding);\n    const chunkIndex = batch.offset + index;\n    if (!vector || !Number.isInteger(index) || index < 0 || index >= entries.length ||\n        chunkIndex >= plan.chunks.length || vectors.has(chunkIndex)) {\n      return fail('embedding_invalid');\n    }\n    vectors.set(chunkIndex, vector);\n  }\n}\nif (vectors.size !== plan.chunks.length) return fail('embedding_count_mismatch');\nreturn [{ json: {\n  status: 'ready', document: { ...plan.document, embedding_model: 'kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097' },\n  vectors: plan.chunks.map((chunk, index) => ({ ...chunk, embedding: vectors.get(index) })),\n} }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "63660000-0f00-4000-8000-000000000010",
+      "name": "문서 벡터 검사",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "63660000-0f00-4000-8000-000000000011",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "ready",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "63660000-0f00-4000-8000-000000000012",
+      "name": "벡터 검증 통과",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT policyflow.replace_policy_document($1::jsonb, $2::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json.document), JSON.stringify($json.vectors)] }}"
+        }
+      },
+      "id": "63660000-0f00-4000-8000-000000000013",
+      "name": "정책 저장과 활성화",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        2200,
+        120
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ ['active', 'staged', 'conflict'].includes($json.result?.status)\n  ? $json.result\n  : {\n      status: 'unavailable',\n      code: 'policy_store_failed',\n      doc_id: $('정책별 반복').item.json.document?.doc_id,\n      version: $('정책별 반복').item.json.document?.version,\n      chunks: 0\n    } }}",
+        "options": {}
+      },
+      "id": "63660000-0f00-4000-8000-000000000014",
+      "name": "적재 결과 정리",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2420,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const documents = $input.all().map((item) => item.json);\nreturn [{ json: { documents, count: documents.length, chunks: documents.reduce((sum, row) => sum + (row.chunks ?? 0), 0) } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "63660000-0f00-4000-8000-000000000015",
+      "name": "적재 합계",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 정책 적재\n승인 정책을 검증하고 조항 청킹과 KURE 임베딩을 거쳐 문서별로 저장합니다.",
+        "width": 502,
+        "height": 276,
+        "color": 6
+      },
+      "id": "f01a2512-4837-48b1-8b87-fc3d98b8cba6",
+      "name": "설명 · 정책 적재",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -190
+      ]
+    }
+  ],
+  "connections": {
+    "수동 적재": {
+      "main": [
+        [
+          {
+            "node": "정책 파일 읽기",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "정책 파일 읽기": {
+      "main": [
+        [
+          {
+            "node": "정책 텍스트 추출",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "정책 텍스트 추출": {
+      "main": [
+        [
+          {
+            "node": "메타데이터 검사와 조항 청킹",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "메타데이터 검사와 조항 청킹": {
+      "main": [
+        [
+          {
+            "node": "정책별 반복",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "정책별 반복": {
+      "main": [
+        [
+          {
+            "node": "적재 합계",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "적재 가능",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "적재 가능": {
+      "main": [
+        [
+          {
+            "node": "문서 임베딩 배치 준비",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "정책별 반복",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "문서 임베딩": {
+      "main": [
+        [
+          {
+            "node": "문서 벡터 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "문서 벡터 검사": {
+      "main": [
+        [
+          {
+            "node": "벡터 검증 통과",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "벡터 검증 통과": {
+      "main": [
+        [
+          {
+            "node": "정책 저장과 활성화",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "정책별 반복",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "정책 저장과 활성화": {
+      "main": [
+        [
+          {
+            "node": "적재 결과 정리",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "적재 결과 정리": {
+      "main": [
+        [
+          {
+            "node": "정책별 반복",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "문서 임베딩 배치 준비": {
+      "main": [
+        [
+          {
+            "node": "문서 임베딩",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
