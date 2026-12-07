@@ -111,6 +111,16 @@ const closed = /(?:되나|될까|돼요|해도돼|나요|까[요?？]|있을까|
 const compound = /그리고|또한|동시에|각각|별도로|이랑|하고.{1,16}(?:도|는)|[?？].+[?？]/u.test(key);
 const semanticRequest = requested => [{json:{status:'semantic',query,search_query:exclusion ? focused : normalized,as_of:input.as_of,legal_entity:input.legal_entity,
   audience:input.audience,requested,compound,closed,fallbackTopic,presentation}}];
+// The approved contact table describes representative inquiry areas.
+const catalogWording = key.replace(/[?？.!]$/u, '')
+  .replace(/(?:어떻게(?:돼요?|되나요)|뭐(?:야|예요)|(?:알려|보여)(?:줘요?|주세요))$/u, '');
+const ruleList = /^(?:(?:가온워크|우리회사|사내)의?)?(?:복지)?(?:규정|제도)의?(?:종류|목록)[가이은는을를]?$/u;
+const askableTopics = /^(?:이?챗봇에서|여기서)?(?:내가|제가|직원이)?(?:물어볼|질문할|문의할)수있는(?:복지)?(?:규정|제도|주제)의?(?:종류|목록)?[가이은는을를]?$/u;
+if (!exclusion && (ruleList.test(catalogWording) || askableTopics.test(catalogWording))) {
+  const guidance = semanticRequest(['gaonwork_admin:제1조']);
+  guidance[0].json.search_query = '가온워크 운영 담당과 예외 문의 및 업무 담당 구분';
+  return guidance;
+}
 // Recover only a complete question whose subject is the meal charge itself.
 const mealQuestion = !equipment && supplies && !exclusion
   ? key.match(/^(?:승인된|승인받은|회사가승인한|평일|월말을넘기는|월말){0,3}야간식사비(?:의|는|를|은)?(?<action>[^.!?。！？]+)[.!?。！？]?$/u)
