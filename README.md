@@ -1,4 +1,6 @@
-# PolicyFlow
+![PolicyFlow: 규정 질문에서 RAG 검색·근거 답변, n8n 신청·승인 흐름까지](docs/assets/policyflow-overview.png)
+
+# PolicyFlow — n8n 기반 복지 규정 안내 및 신청 자동화
 
 ## 프로젝트 개요
 
