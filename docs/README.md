@@ -1,5 +1,9 @@
 # PolicyFlow 문서
 
+## 세팅 및 실행
+
+- [세팅 및 시연 안내](SETUP.md)
+
 ## 가온워크 RAG 시연
 
 - [규정 적용 범위와 팀 시연 비교](workflows/RAG_가온워크_규정_시연.md)

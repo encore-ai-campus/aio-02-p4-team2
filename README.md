@@ -17,12 +17,13 @@
 
 ## 프로젝트 산출물
 
-- [노코드 워크플로우 설계서](docs/drafts/노코드_워크플로우_설계서.md)
-- [RAG 아키텍처 설계서](docs/drafts/RAG_아키텍처_설계서.md)
-- [워크플로우 실행 결과서](docs/drafts/워크플로우_실행_결과서.md)
+### [노코드 워크플로우 설계서](docs/drafts/노코드_워크플로우_설계서.md)
 
-## 목차
+- n8n WF-00~06으로 Telegram·Webhook 수신, 문의 분류, 규정 답변과 신청 처리를 구성합니다.
+- LLM은 문의 분류와 답변 생성·검증을 맡고, 규칙 노드와 DB는 자격·금액·상태 전이를 처리합니다.
+- 부모 칠순·자녀 첫돌 신청은 모의 증빙 접수와 인사팀 메일 승인 후 상태 조회로 지급 일정을 확인합니다.
 
+<<<<<<< Updated upstream
 1. [빠른 시작: 셋업 스크립트](#1-빠른-시작-셋업-스크립트) ← 처음이면 여기부터
 2. [수동 설치 (스크립트를 쓰지 않을 때)](#2-수동-설치-스크립트를-쓰지-않을-때)
 3. [Telegram 시연](#3-telegram-시연)
@@ -172,28 +173,48 @@ SQL은 DB 컨테이너의 `POLICYFLOW_HMAC_SECRET`으로 세션을 생성합니�
 
 ```json
 {"chatInput":"부모 칠순 지급 기준을 알려주세요."}
+=======
+```mermaid
+flowchart LR
+    A[Telegram / Webhook] --> B[문의 분류]
+    B --> C[규정 검색·답변 검증]
+    C --> D[채널 회신]
+    B --> E[자격 판정·신청]
+    E --> D
+    E --> F[모의 증빙·메일 승인]
+    B --> G[상태 조회·지급 일정 확인]
+    F -. 승인 결과 .-> G
+    G --> D
+>>>>>>> Stashed changes
 ```
 
-컬렉션의 **근거 부족** 요청은 HTTP 200, `no_evidence`, 빈 `evidence`와 인사팀 안내를 확인합니다. **규정 답변과 출처** 요청은 자녀 첫돌 경조사비의 지급 금액과 신청 대상 연도를 묻고 HTTP 200, `ok`, 승인 규정 인용을 확인합니다.
+### [RAG 아키텍처 설계서](docs/drafts/RAG_아키텍처_설계서.md)
 
-### 4.2 경조사비 신청
+- 승인된 Markdown 규정을 조항 단위로 나누고, KURE-v1으로 임베딩해 PostgreSQL·pgvector에 저장합니다.
+- 개인정보를 제외한 질의를 임베딩하고, 승인 상태·시행일 등 적용 범위를 제한해 관련 근거를 검색합니다.
+- 인용과 답변 근거를 검증해 문서명·버전·조항을 함께 안내하며, 근거 부족이나 충돌은 인사팀 확인으로 연결합니다.
 
-`POST /webhook/policyflow-test`에 같은 Webhook 헤더와 아래 합성 본문을 보냅니다. `waiting_evidence`와 함께 2026년 대상, `100,000원`, `data.claim_id`가 반환됩니다. 다른 시연을 시작할 때는 새 `event_id`를 사용합니다.
-
-```json
-{"actor":"demo-a","event_id":"demo-parent-apply-01","chatInput":"부모 칠순 신청할게요.","birth_date":"1956-07-02"}
+```mermaid
+flowchart LR
+    A[승인 규정] --> B[조항 청킹·KURE 임베딩]
+    B --> C[(PostgreSQL / pgvector)]
+    D[비식별 질의] --> E[질의 임베딩·범위 필터 검색]
+    C --> E
+    E --> F[답변 생성·근거 검증]
+    F --> G[출처 포함 답변 / 확인 안내]
 ```
 
-신청이 기록되면 모의 증빙 접수와 인사팀 메일 요청이 자동으로 시작됩니다. 실제 증빙 파일을 제출할 필요는 없습니다. 인사팀 담당자는 메일에서 **승인** 또는 **반려**를 선택합니다. Gmail 자격 증명, 검토자 주소와 공개 HTTPS 콜백이 연결돼 있어야 메일 버튼을 사용할 수 있습니다.
+### [워크플로우 실행 결과서](docs/drafts/워크플로우_실행_결과서.md)
 
-같은 `actor`와 신청 응답의 `data.claim_id`를 사용해 새 `event_id`로 상태를 조회합니다. 승인 후에는 모의 경비 집행 일정이 준비된 경우 지급 예정일을 안내합니다. 승인 전에는 인사팀 검토 대기를 안내합니다.
+- V24의 저장된 질문·최종 응답 1,000건을 전수 재검토해 성공 638건, 실패 362건, 성공률 63.8%로 판정했습니다.
+- 답변 내용은 953건 중 596건 성공(62.5%), 기능 검증은 47건 중 43건 성공(91.5%)이며 불필요한 거절과 핵심 내용 누락이 주요 개선 대상입니다.
+- 동일 응답의 재평가 결과로, 신규 실행에 따른 개선 효과나 전체 운영 합격을 의미하지 않습니다.
 
-```json
-{"actor":"demo-a","event_id":"demo-parent-status-01","chatInput":"신청 상태 알려주세요.","claim_id":"<신청 응답의 신청번호>"}
-```
+## 실제 시연 화면
 
-모의 지급 일정이 아직 없다면 모의 API의 `POST /admin/calendar`로 해당 월과 날짜를 준비합니다. 이 등록 요청은 `X-Admin-Key`와 고유한 `Idempotency-Key`가 필요합니다.
+부모 칠순 경조사비 신청부터 인사팀 메일 승인, 지급 예정일 조회까지 진행한 화면입니다. 증빙·승인·지급은 시연용 모의 처리입니다.
 
+<<<<<<< Updated upstream
 Bruno에서 `POST http://127.0.0.1:18000/admin/calendar` 요청을 만들고 아래 헤더와 JSON 본문을 설정합니다. 포트를 변경했다면 `POLICYFLOW_MOCK_PORT` 값을 사용합니다.
 
 | 헤더 | 값 |
@@ -209,11 +230,25 @@ Bruno에서 `POST http://127.0.0.1:18000/admin/calendar` 요청을 만들고 아
 `month`는 **실제 승인 시각(`approved_at`)을 한국 시간으로 환산한 달의 다음 달**입니다. 위 본문은 2026년 12월에 승인한 경우의 예시이며, 고정 시연 기준일만으로 지급 월을 정하지 않습니다. `month`는 `YYYY-MM`, `pay_date`는 같은 달의 유효한 `YYYY-MM-DD` 날짜여야 합니다. 등록 후 새 `event_id`로 신청 상태를 다시 조회해 지급 예정일을 확인합니다.
 
 ---
+=======
+### Telegram 신청 및 상태 조회
+>>>>>>> Stashed changes
 
-## 5. 요청과 서브 워크플로우 계약
+신청 접수 후 증빙 확인과 인사팀 검토를 거쳐, 승인된 신청의 지급 예정일을 확인합니다.
 
-| 연결 | 입력 | 반환 |
+<img src="docs/assets/demo-telegram-claim.png" alt="Telegram에서 부모 칠순 경조사비를 신청하고 검토 대기 및 승인 후 지급 예정일을 조회한 화면" width="600">
+
+### Gmail 승인 요청
+
+인사팀 담당자가 신청번호·금액·모의 증빙 접수 내용을 확인하고 승인 또는 반려합니다.
+
+<img src="docs/assets/demo-gmail-approval.png" alt="경조사비 신청의 금액과 모의 증빙 접수 내용, 승인·반려 버튼이 표시된 Gmail 승인 요청 화면" width="600">
+
+## 기술 스택
+
+| 구분 | 기술 | 역할 |
 | --- | --- | --- |
+<<<<<<< Updated upstream
 | 규정 Webhook `/webhook/policyflow-rag` → WF-00 | 필수 문자열 `chatInput` | `status`, `code`, `reply`, 배열 `evidence` |
 | 시연 Webhook `/webhook/policyflow-test` → WF-00 | 필수 문자열 `actor`, `event_id`, `chatInput`. 선택 문자열 `birth_date`, `claim_id` | `status`, `end_reason`, `reply`, `message`, 객체 `data`, 배열 `evidence` |
 | WF-01 → WF-02 가온워크 | `mode: "gaonwork"`, `body.chatInput`에 개인정보 검사된 질문 | `mode: "gaonwork_bundle"`, 검색 입력 `request`, 승인 범위 검색 결과 `lookup`, 오류 확인용 `transport` |
@@ -226,11 +261,21 @@ Bruno에서 `POST http://127.0.0.1:18000/admin/calendar` 요청을 만들고 아
 시연 Webhook의 `actor`는 영문·숫자·밑줄·하이픈으로 된 1~64자이며 등록된 시연 사용자여야 합니다. 초기 데이터에는 `demo-a`, `demo-b`가 있습니다. `event_id`는 영문·숫자·마침표·밑줄·하이픈으로 된 1~64자입니다. 새 요청에는 새 값을 쓰고 동일 요청의 재전송에는 같은 값을 사용합니다. `birth_date`는 예시처럼 `YYYY-MM-DD` 형식의 유효한 날짜를, `claim_id`는 신청 응답에서 받은 UUID를 전달합니다.
 
 워크플로우 실행 기록은 성공·실패·수동 실행과 진행 단계를 저장합니다. 업무 오류 테이블에는 실행 ID·단계·오류 코드·소요 시간을 기록합니다. 시연과 테스트는 합성 입력을 사용합니다.
+=======
+| 워크플로우 | n8n | 문의 분류·업무 분기, 신청·승인 연동, 실행·오류 기록 |
+| 답변 모델 | OpenAI `gpt-6-luna` | 문의 분류, 근거 기반 답변 생성·검증 |
+| 임베딩 | KURE-v1, Sentence Transformers, PyTorch | 정책 문서와 질의의 벡터 변환 |
+| 데이터 저장 | PostgreSQL, pgvector | 정책·벡터 검색, 사용자 세션과 신청 상태 관리 |
+| 처리 로직 | JavaScript, SQL, Python | n8n 노드 로직, 업무 규칙, 임베딩·모의 API 서버 |
+| 채널·승인 | Telegram Bot API, Gmail OAuth2 | 챗봇 대화와 메일 승인·반려 |
+| 실행 환경 | Docker Compose, ngrok | 로컬 서비스 구성과 공개 HTTPS 콜백 |
+| API 점검 | Bruno | Webhook 요청·응답 및 서비스 연결 확인 |
 
----
+## 세팅 및 실행
+>>>>>>> Stashed changes
 
-## 6. 참고 문서
+[세팅 및 시연 안내](docs/SETUP.md)에서 자동·수동 설치, 자격 증명 연결, 정책 적재, Telegram·Bruno 시연과 요청 계약을 확인하세요.
 
-구현 상세와 검증 이력은 아래 문서를 참고하세요.
+## 참고 문서
 
-[문서 목차](docs/README.md) · [가온워크 통합 설계](docs/workflows/가온워크_통합_설계.md) · [실행 검증](docs/workflows/가온워크_실행_검증.md) · [이전 업무 시연](legacy/README.md)
+[문서 목록](docs/README.md) · [가온워크 통합 설계](docs/workflows/가온워크_통합_설계.md) · [실행 검증](docs/workflows/가온워크_실행_검증.md) · [이전 업무 시연](legacy/README.md)
