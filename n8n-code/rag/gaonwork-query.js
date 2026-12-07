@@ -109,7 +109,22 @@ const equipment = /책상|사무용의자|사무실의자|회의실의자|가구
 const supplies = /커피|원두|간식|음료|과자|티백|생수/u.test(key);
 const closed = /(?:되나|될까|돼요|해도돼|나요|까[요?？]|있을까|가능한|가능해|받을수|해주나|맞아|맞는지)(?:[요죠?？.!]*$|.{0,4}$)/u.test(key);
 const compound = /그리고|또한|동시에|각각|별도로|이랑|하고.{1,16}(?:도|는)|[?？].+[?？]/u.test(key);
-const semanticRequest = requested => [{json:{status:'semantic',query,search_query:exclusion ? focused : normalized,as_of:input.as_of,legal_entity:input.legal_entity,
+// Treat two explicitly coordinated point-policy fields as two requests.
+const hasPairedPointFields = requested => {
+  if (compound || exclusion || requested.length !== 1 || !/^gaonwork_points:제[12]조$/u.test(requested[0])) return false;
+  if (!/복지포인트/u.test(key) || /아니라|아니고|아닌|아닙|않|됐|그만|이미|취소|퇴직|환불|반환|실제|계정|잔액|내역|받았/u.test(key)) return false;
+  const allocation = /배정(?:금액|액|기준|방식)/u.exec(key);
+  const useBy = /(?:사용|이용|쓰는)(?:기한|마감일?)/u.exec(key);
+  if (!allocation || !useBy) return false;
+  const [first, second] = allocation.index < useBy.index ? [allocation, useBy] : [useBy, allocation];
+  const before = key.slice(0, first.index);
+  const between = key.slice(first.index + first[0].length, second.index);
+  const after = key.slice(second.index + second[0].length);
+  return /^(?:혹시|올해|연초|기본|복지포인트(?:의|는|를)?|중도입사(?:자|의|때|시)?|신규입사(?:자|의)?|월별|첫){1,8}$/u.test(before) &&
+    /^(?:(?:이랑|랑|과|와|및|·|,)|(?:은|이|는|부터)?(?:얼마|무엇|뭐|언제(?:까지)?)?(?:이고|고|이며|인지|예요|인가요|,)[?,]?(?:그리고|또)?)(?:그해|올해|연초|기본|중도입사(?:자|때|시|의)?|신규입사|월별){0,4}$/u.test(between) &&
+    /^(?:은|이|는|도|을|를)?(?:함께|같이|각각|둘다)?(?:(?:얼마|무엇|뭐|언제(?:까지)?)(?:인지|인가요|예요|이죠|죠)?|(?:알려|안내해|정리해)(?:줘|주세요)|알고싶어요|궁금합니다)[?？.!。]*$/u.test(after);
+};
+const semanticRequest = requested => [{json:{status:'semantic',query,search_query:exclusion ? focused : hasPairedPointFields(requested) ? `${normalized}\n복지포인트 배정 기준과 사용 기한` : normalized,as_of:input.as_of,legal_entity:input.legal_entity,
   audience:input.audience,requested,compound,closed,fallbackTopic,presentation}}];
 // The approved contact table describes representative inquiry areas.
 const catalogWording = key.replace(/[?？.!]$/u, '')
