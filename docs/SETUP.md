@@ -10,6 +10,8 @@ Docker 환경 구성, n8n 자격 증명 연결, 정책 적재, Telegram·Bruno �
 
 ### 1.1 실행
 
+저장소를 내려받은 뒤 Docker와 Docker Compose를 설치하고 Docker 서비스를 실행합니다. 아래 명령은 저장소 루트에서 실행합니다. Windows에서는 Docker Desktop의 Linux 컨테이너 환경을 사용합니다.
+
 | 단계 | Windows (PowerShell) | macOS·Linux |
 | --- | --- | --- |
 | 실행 | `powershell -ExecutionPolicy Bypass -File scripts\Setup-PolicyFlow.ps1` | `bash scripts/setup-policyflow.sh` |
@@ -47,7 +49,31 @@ Docker 환경 구성, n8n 자격 증명 연결, 정책 적재, Telegram·Bruno �
 
 ### 2.1 Docker 준비
 
-Docker Desktop에서 프로젝트의 `db`, `n8n`, `mock-api`, `embedding-kure`가 실행 중인지 확인합니다. 문서·질의 임베딩은 Docker 내부 KURE-v1을 사용합니다. 새 로컬 DB는 서비스 최초 시작 시 승인 규정과 신청 규칙을 초기화합니다. 기존 DB 볼륨을 사용하는 경우 [검색·적재 SQL](../db/rag.sql), [업무 SQL](../db/workflow.sql), 그리고 업무 SQL이 불러오는 [신청 상태 SQL](../db/workflow-claims.sql)의 적용 상태를 확인합니다.
+Docker와 Docker Compose를 준비하고 Docker 서비스를 실행합니다. 저장소 루트에 `.env`가 없다면 아래 명령으로 만듭니다. 기존 `.env`가 있으면 복사하지 않고 해당 파일을 수정합니다.
+
+| Windows (PowerShell) | macOS·Linux |
+| --- | --- |
+| `Copy-Item .env.example .env` | `cp .env.example .env` |
+
+`.env`에서 아래 값을 채웁니다. 비밀값은 비밀번호 생성기 등으로 각각 별도로 생성한 충분히 긴 무작위 값을 사용합니다. `POLICYFLOW_HMAC_SECRET`은 최소 32자여야 합니다.
+
+| 설정 | 용도 |
+| --- | --- |
+| `POSTGRES_PASSWORD` | PostgreSQL 관리자 계정 암호 |
+| `POLICYFLOW_INGRESS_PASSWORD`, `POLICYFLOW_APP_PASSWORD`, `POLICYFLOW_SEARCH_PASSWORD`, `POLICYFLOW_INGEST_PASSWORD` | n8n에서 사용할 역할별 DB 암호 |
+| `N8N_ENCRYPTION_KEY` | n8n 자격 증명 암호화 키 |
+| `POLICYFLOW_HMAC_SECRET` | 사용자 세션 식별용 HMAC 키 |
+| `MOCK_API_KEY`, `MOCK_ADMIN_KEY` | 모의 API 조회·등록 키 |
+| `POLICYFLOW_WEBHOOK_KEY` | Webhook과 승인 요청에 공통으로 사용할 Header Auth 값 |
+
+수동 설치에서는 아래 [n8n 연결](#23-n8n-연결)에 따라 자격 증명을 직접 만듭니다. `.env`에 `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `REVIEWER_EMAIL`을 넣는 것만으로는 워크플로우에 연결되지 않습니다. 자동 연결은 셋업 스크립트가 수행합니다.
+
+```sh
+docker compose up -d --build --wait
+docker compose ps
+```
+
+`db`, `n8n`, `mock-api`, `embedding-kure`가 정상 실행되는지 확인한 뒤 n8n 편집기에서 owner 계정을 만듭니다. 문서·질의 임베딩은 Docker 내부 KURE-v1을 사용합니다. 새 로컬 DB는 서비스 최초 시작 시 승인 규정과 신청 규칙을 초기화합니다. 기존 DB 볼륨을 사용하는 경우 [검색·적재 SQL](../db/rag.sql), [업무 SQL](../db/workflow.sql), 그리고 업무 SQL이 불러오는 [신청 상태 SQL](../db/workflow-claims.sql)의 적용 상태를 확인합니다. 기존 볼륨에서는 `.env`의 DB 암호나 HMAC 키를 바꿔도 DB 계정과 등록된 세션이 자동 갱신되지 않습니다.
 
 [n8n 편집기](http://127.0.0.1:15678/)의 기본 포트는 `15678`, 모의 API의 기본 포트는 `18000`입니다. 팀 로컬 설정에서 포트를 바꿨다면 각각 `POLICYFLOW_N8N_PORT`, `POLICYFLOW_MOCK_PORT`를 따릅니다.
 
@@ -96,9 +122,17 @@ VS Code에서 이 저장소를 열면 `bruno` 폴더에서 요청 본문과 검�
 
 ## 3. Telegram 시연
 
-Telegram에서 **@policyflow_p4_test_bot**과 개인 대화를 열고 `부모 칠순 지급 기준을 알려주세요.`를 보냅니다. 답변과 시연 규정 출처를 확인합니다. 시연 사용자는 Telegram 사용자 ID를 HMAC 처리한 세션으로 등록되어 있어야 합니다.
+본인이 설정한 토큰의 Telegram 봇을 사용합니다. **@policyflow_p4_test_bot**은 팀 공용 시연 봇이며, 개인 환경에서 만든 봇과 구분합니다.
 
 Telegram 수신은 ngrok 무료 고정 도메인을 사용합니다. `.env`에 `NGROK_AUTHTOKEN`과 `N8N_WEBHOOK_URL=https://<계정의 ngrok-free.dev 도메인>/`을 넣고 `docker compose --profile tunnel up -d --wait`로 띄운 뒤 WF-00을 다시 게시합니다. 주소는 재시작해도 바뀌지 않습니다. `ngrok/traffic-policy.yml`이 Telegram 트리거와 서명된 메일 승인 버튼 경로만 통과시키므로 편집기와 다른 웹훅은 외부에서 404입니다. 로컬 n8n 편집기는 기존 주소를 사용합니다.
+
+시연 전에 대화할 사용자의 숫자형 Telegram 사용자 ID를 [사용자 등록 SQL](../db/register_telegram.sql)로 등록합니다. 봇 ID나 `@사용자명`이 아니라, 해당 사용자가 보낸 메시지의 `message.from.id`를 사용합니다. 아래 `123456789`를 실제 사용자 ID로 바꾸고 저장소 루트에서 실행합니다. `POSTGRES_USER`를 기본값에서 변경했다면 `-U n8n`도 해당 계정으로 바꿉니다.
+
+```sh
+docker compose exec -T db psql -U n8n -d policyflow -v telegram_user_id=123456789 -f /policyflow-db/register_telegram.sql
+```
+
+SQL은 DB 컨테이너의 `POLICYFLOW_HMAC_SECRET`으로 세션을 생성합니다. WF-00의 `세션 HMAC` 자격 증명에도 같은 값을 사용해야 합니다. 미등록 사용자는 이용이 차단됩니다. 등록 후 해당 봇과 **개인 대화**를 열고 `부모 칠순 지급 기준을 알려주세요.`를 보내 답변과 시연 규정 출처를 확인합니다.
 
 ---
 
@@ -132,16 +166,35 @@ Telegram 수신은 ngrok 무료 고정 도메인을 사용합니다. `.env`에 `
 
 모의 지급 일정이 아직 없다면 모의 API의 `POST /admin/calendar`로 해당 월과 날짜를 준비합니다. 이 등록 요청은 `X-Admin-Key`와 고유한 `Idempotency-Key`가 필요합니다.
 
+Bruno에서 `POST http://127.0.0.1:18000/admin/calendar` 요청을 만들고 아래 헤더와 JSON 본문을 설정합니다. 포트를 변경했다면 `POLICYFLOW_MOCK_PORT` 값을 사용합니다.
+
+| 헤더 | 값 |
+| --- | --- |
+| `Content-Type` | `application/json` |
+| `X-Admin-Key` | `.env`의 `MOCK_ADMIN_KEY`를 Bruno 비밀 변수로 설정해 참조 |
+| `Idempotency-Key` | 예: `demo-calendar-2027-01-01` (새 등록마다 고유한 값) |
+
+```json
+{"month":"2027-01","pay_date":"2027-01-25"}
+```
+
+`month`는 **실제 승인 시각(`approved_at`)을 한국 시간으로 환산한 달의 다음 달**입니다. 위 본문은 2026년 12월에 승인한 경우의 예시이며, 고정 시연 기준일만으로 지급 월을 정하지 않습니다. `month`는 `YYYY-MM`, `pay_date`는 같은 달의 유효한 `YYYY-MM-DD` 날짜여야 합니다. 등록 후 새 `event_id`로 신청 상태를 다시 조회해 지급 예정일을 확인합니다.
+
 ---
 
 ## 5. 요청과 서브 워크플로우 계약
 
 | 연결 | 입력 | 반환 |
 | --- | --- | --- |
-| 표준 Webhook → WF-00 | 필수 문자열 `actor`, `event_id`, `chatInput`. 선택 문자열 `birth_date`, `claim_id` | `status`, `end_reason`, `reply`, `message`, 객체 `data`, 배열 `evidence` |
+| 규정 Webhook `/webhook/policyflow-rag` → WF-00 | 필수 문자열 `chatInput` | `status`, `code`, `reply`, 배열 `evidence` |
+| 시연 Webhook `/webhook/policyflow-test` → WF-00 | 필수 문자열 `actor`, `event_id`, `chatInput`. 선택 문자열 `birth_date`, `claim_id` | `status`, `end_reason`, `reply`, `message`, 객체 `data`, 배열 `evidence` |
 | WF-01 → WF-02 가온워크 | `mode: "gaonwork"`, `body.chatInput`에 개인정보 검사된 질문 | `mode: "gaonwork_bundle"`, 검색 입력 `request`, 승인 범위 검색 결과 `lookup`, 오류 확인용 `transport` |
-| WF-01·WF-03 → WF-02 시연 근거 | `mode: "demo"`, `purpose`, 선택 `benefit_type`, 서버의 `as_of`, `legal_entity`, `audience`. 신청 자격 근거는 `purpose: "criteria"`, `benefit_type: "parent_70"` 또는 `"child_first"` | 같은 검색 계약. 현재 시연의 승인 문서 또는 일치하지 않는 버전 상태 |
+| WF-01·WF-03 → WF-02 시연 근거 | `mode: "demo"`, `purpose`, 선택 `benefit_type`, 서버의 `as_of`, `legal_entity`, `audience`. 신청 자격 근거는 `purpose: "criteria"`, `benefit_type: "parent_70"` 또는 `"child_first"` | `status`, `responseStatus`, `code`, `httpStatus`, `policy_version`, `reply`, 배열 `evidence`. `status`는 `ok`, `no_evidence`, `conflict`, `unavailable` 중 하나 |
 | WF-01 → WF-03 | `request_id`, `sessionId`, 시연 범위 및 문의 유형. 판정 가능하면 `birth_year`, 보완 중이면 `pending_benefit_type` 등 같은 세션 문맥 | 자격과 금액 또는 보완·보류 안내. 적격 시 `data.claim_id` 포함 |
 | WF-01 → WF-04 | `request_id`, `sessionId`와 조회할 `claim_id` 또는 같은 세션의 `recent_claim_id` | 현재 상태, 모의 증빙·결정 결과, 승인 후 확인된 `scheduled_pay_date` |
+
+두 Webhook 모두 `X-PolicyFlow-Key` 헤더가 필요합니다. `chatInput`은 공백만으로 구성할 수 없으며, 앞뒤 공백을 제거하기 전 기준으로 최대 450자입니다. 규정 Webhook에는 생년월일·연락처 등 개인정보를 넣지 않습니다.
+
+시연 Webhook의 `actor`는 영문·숫자·밑줄·하이픈으로 된 1~64자이며 등록된 시연 사용자여야 합니다. 초기 데이터에는 `demo-a`, `demo-b`가 있습니다. `event_id`는 영문·숫자·마침표·밑줄·하이픈으로 된 1~64자입니다. 새 요청에는 새 값을 쓰고 동일 요청의 재전송에는 같은 값을 사용합니다. `birth_date`는 예시처럼 `YYYY-MM-DD` 형식의 유효한 날짜를, `claim_id`는 신청 응답에서 받은 UUID를 전달합니다.
 
 워크플로우 실행 기록은 성공·실패·수동 실행과 진행 단계를 저장합니다. 업무 오류 테이블에는 실행 ID·단계·오류 코드·소요 시간을 기록합니다. 시연과 테스트는 합성 입력을 사용합니다.
