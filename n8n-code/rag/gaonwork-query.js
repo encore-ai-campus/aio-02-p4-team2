@@ -118,7 +118,7 @@ const mealQuestion = !equipment && supplies && !exclusion
 const mealAction = mealQuestion?.groups?.action ?? '';
 const asksFilingDate = /^(?:(?:결제)?영수증|서류|증빙)?(?:접수|제출|정산)(?:기한|마감)(?:은|이|을|만)?(?:언제(?:인가요|예요|죠)|며칠(?:인가요|이에요)|알려주세요|안내해주세요|궁금합니다|알고싶어요)$|^(?:언제(?:까지)?|며칠(?:안에|이내에)?)(?:접수|제출)(?:하나요|하죠|해야하나요|하면되나요|해요)$/u.test(mealAction);
 const asksFilingDocuments = /^(?:(?:정산|신청|접수)(?:시|할때|하려면|에서|에는)?(?:의)?)?(?:결제(?:일기준(?:으로)?|후))?(?:언제(?:까지)?|며칠(?:안에|이내(?:에)?))?(?:어떤|무슨)?(?:승인기록(?:과|및|이나))?(?:자료|서류|(?:결제)?영수증|증빙(?:서류|자료)?)(?:을|를|은|는|이)?(?:언제(?:까지)?|며칠(?:안에|이내(?:에)?)|어디(?:에|로)|어떻게)?(?:제출해야|제출|내야|내)(?:하나요|하죠|나요|하면되나요|되나요|돼요|죠|하는지알려주세요)$/u.test(mealAction);
-const asksDuplicateMeal = /^(?:출장비|프로젝트비용|단체행사식사(?:비)?)(?:와|과|랑)(?:같은(?:금액|비용)(?:으로|을)?)?(?:중복|이중)(?:청구|신청|정산)(?:할수있나요|할수있을까요|해도되나요|해도돼요|가능한가요)$/u.test(mealAction);
+const asksDuplicateMeal = /^(?:출장비|프로젝트비용|단체행사식사(?:비)?)(?:와|과|이랑|랑)(?:같은(?:금액|비용)(?:으로|을)?)?(?:중복|이중)(?:청구|신청|정산)(?:할수있나요|할수있을까요|해도되나요|해도돼요|가능한가요)$/u.test(mealAction);
 const recoverMeal = Boolean(mealQuestion && (asksFilingDate || asksFilingDocuments || asksDuplicateMeal));
 if (recoverMeal) return semanticRequest([]);
 if (equipment || supplies) {
