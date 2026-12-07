@@ -1,0 +1,27 @@
+meta {
+  name: 근거 부족
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{n8nBase}}/webhook/policyflow-rag
+  body: json
+  auth: none
+}
+
+headers {
+  X-PolicyFlow-Key: {{webhookKey}}
+}
+
+body:json {
+  {"chatInput":"화성 탐사 로켓의 궤도 속도를 알려줘."}
+}
+
+tests {
+  test("HTTP 상태와 규정 출처 확인", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().status).to.equal("no_evidence");
+    expect(res.getBody().evidence.length).to.equal(0);
+  });
+}

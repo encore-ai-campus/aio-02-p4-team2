@@ -1,0 +1,452 @@
+{
+  "id": "PolicyFlowBApply",
+  "name": "WF-03 서브 · 자격 확인·신청",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "71160100-0000-4000-8000-000000000002",
+      "name": "신청 요청",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const body = $input.first().json;\nconst current = body.benefit_conflict\n  ? null : body.benefit_type ?? (body.pending_intent === 'apply' ? body.pending_benefit_type : null);\nconst category = ['parent_70', 'child_first'].includes(current) ? current : null;\nconst submittedYear = body.birth_date_status === 'valid' ? body.birth_year : null;\nconst pendingYear = body.birth_date_status === 'missing' && body.pending_intent === 'apply' ? body.pending_birth_year : null;\nconst year = Number.isInteger(submittedYear ?? pendingYear) ? submittedYear ?? pendingYear : null;\nreturn [{ json: {\n  request_id: body.request_id, sessionId: body.sessionId, benefit_type: category, birth_year: year,\n  as_of: body.as_of, legal_entity: body.legal_entity, audience: body.audience, ready: Boolean(category && year !== null),\n} }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000003",
+      "name": "신청 필드 검사",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.ready ? 0 : 1 }}"
+      },
+      "id": "71160100-0000-4000-8000-000000000004",
+      "name": "정보 충족",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ { mode: 'demo', purpose: 'criteria', benefit_type: $json.benefit_type, as_of: $json.as_of, legal_entity: $json.legal_entity, audience: $json.audience } }}",
+        "options": {}
+      },
+      "id": "71160100-0000-4000-8000-000000000005",
+      "name": "필수 근거 요청",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "PolicyFlowBRag01",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000006",
+      "name": "필수 근거 조회",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const decision = $('신청 필드 검사').first().json;\nconst actual = $input.first().json;\nconst version = actual.policy_version;\nconst clause = decision.benefit_type === 'parent_70' ? '제1조' : '제2조';\nconst verified = actual.status === 'ok' && typeof version === 'string' && Array.isArray(actual.evidence) &&\n  actual.evidence.some((row) => row.doc_id === 'benefit_policy' && row.clause === clause && row.version === version);\nreturn [{ json: { ...decision, lookup_status: verified ? 'ok' : actual.status === 'conflict' ? 'conflict' : 'no_evidence',\n  lookup_version: verified ? version : null } }];"
+      },
+      "id": "71160100-0000-4000-8000-000000000007",
+      "name": "판정 입력 조립",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT policyflow.apply_benefit($1::uuid,$2::text,$3::text,$4::text,$5::integer,$6::text,$7::text) AS result;",
+        "options": {
+          "queryReplacement": "={{ [$json.request_id, $json.sessionId, String($execution.id), $json.benefit_type ?? null, $json.birth_year ?? null, $json.lookup_status ?? null, $json.lookup_version ?? null] }}"
+        }
+      },
+      "id": "71160100-0000-4000-8000-000000000008",
+      "name": "규칙 판정과 신청 기록",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const result = $('규칙 판정과 신청 기록').first().json.result;\nif (!result) return [{json:{status:'unavailable',code:'claim_store_failed',end_reason:'needs_info',reply:'신청을 기록할 수 없습니다.',data:{},evidence:[]}}];\nif (result.status === 'waiting_evidence' && result.data?.claim_id) {\n  const kind = $('신청 필드 검사').first().json.benefit_type === 'child_first' ? '자녀 첫돌' : '부모 칠순';\n  const amount = Number(result.data.amount ?? 0).toLocaleString('ko-KR');\n  const dispatch = $('승인 요청 시작').isExecuted ? $('승인 요청 시작').first().json : null;\n  const queued = Number.isInteger(dispatch?.statusCode) && dispatch.statusCode >= 200 && dispatch.statusCode < 300;\n  const detail = queued ? '모의 증빙 접수 후 인사팀 검토 요청을 진행합니다.' : '신청은 저장됐지만 인사팀 검토 요청을 시작하지 못했습니다. 담당자에게 확인해 주세요.';\n  const reply = `${kind} 경조사비 신청이 완료되었습니다.\\n\\n지급 금액: ${amount}원\\n신청번호: ${result.data.claim_id}\\n현재 상태: 증빙 확인 중\\n\\n${detail} 신청번호로 진행 상태를 확인해 주세요.`;\n  return [{json:{...result,reply,message:reply}}];\n}\nreturn [{json:result}];"
+      },
+      "id": "71160100-0000-4000-8000-000000000009",
+      "name": "신청 계약 반환",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 자격 확인과 신청\n필수 승인 조항과 업무 규칙을 확인해 신청을 처리합니다.",
+        "width": 502,
+        "height": 276,
+        "color": 4
+      },
+      "id": "1fc899ed-2b56-4859-94bc-311bc260d365",
+      "name": "설명 · 자격 확인과 신청",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -190
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "71160300-0000-4000-8000-000000000301",
+              "leftValue": "={{ $json.result?.data?.claim_status === 'waiting_evidence' && !!$json.result?.data?.claim_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "71160300-0000-4000-8000-000000000302",
+      "name": "승인 요청 대상",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://mock-api:8000/admin/evidence",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ 'evidence:' + $json.result.data.claim_id }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ claim_id: $json.result.data.claim_id, attachment_ok: true }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 4000
+        }
+      },
+      "id": "71160300-0000-4000-8000-000000000303",
+      "name": "증빙 자동 접수",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -160
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5678/webhook/policyflow-approval-start",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ claim_id: $('규칙 판정과 신청 기록').first().json.result.data.claim_id, amount: $('규칙 판정과 신청 기록').first().json.result.data.amount }) }}",
+        "options": {
+          "timeout": 4000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "71160300-0000-4000-8000-000000000304",
+      "name": "승인 요청 시작",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        -160
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## 인사팀 승인 요청\n신청이 기록되고 모의 증빙이 접수되면 WF-04의 버튼 승인 처리를 시작합니다.",
+        "width": 560,
+        "height": 260,
+        "color": 4
+      },
+      "id": "71160300-0000-4000-8000-000000000305",
+      "name": "설명 · 승인 요청 메일",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1690,
+        -350
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "61f10f30-2fd5-4ee8-a21a-a761fd115510",
+              "leftValue": "={{ [201,409].includes($json.statusCode) && $json.body?.received === true && $json.body?.attachment_ok === true && $json.body?.claim_id === $('규칙 판정과 신청 기록').first().json.result.data.claim_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "61f10f30-2fd5-4ee8-a21a-a761fd115511",
+      "name": "모의 증빙 접수 확인",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        -160
+      ]
+    }
+  ],
+  "connections": {
+    "신청 요청": {
+      "main": [
+        [
+          {
+            "node": "신청 필드 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "신청 필드 검사": {
+      "main": [
+        [
+          {
+            "node": "정보 충족",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "정보 충족": {
+      "main": [
+        [
+          {
+            "node": "필수 근거 요청",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "규칙 판정과 신청 기록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "필수 근거 요청": {
+      "main": [
+        [
+          {
+            "node": "필수 근거 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "필수 근거 조회": {
+      "main": [
+        [
+          {
+            "node": "판정 입력 조립",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "판정 입력 조립": {
+      "main": [
+        [
+          {
+            "node": "규칙 판정과 신청 기록",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "규칙 판정과 신청 기록": {
+      "main": [
+        [
+          {
+            "node": "승인 요청 대상",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 요청 대상": {
+      "main": [
+        [
+          {
+            "node": "증빙 자동 접수",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "신청 계약 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "증빙 자동 접수": {
+      "main": [
+        [
+          {
+            "node": "모의 증빙 접수 확인",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "모의 증빙 접수 확인": {
+      "main": [
+        [
+          {
+            "node": "승인 요청 시작",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "신청 계약 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 요청 시작": {
+      "main": [
+        [
+          {
+            "node": "신청 계약 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true,
+    "errorWorkflow": "PolicyFlowError1"
+  }
+}

@@ -1,0 +1,339 @@
+{
+  "id": "PolicyRagSearch1",
+  "name": "WF-02 규정 검색",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  },
+  "nodes": [
+    {
+      "parameters": {
+        "content": "승인·시행일·열람 범위를 적용한 검색입니다. PRD-02, PRD-06\n근거가 없거나 검색이 실패하면 상태값과 빈 근거를 반환합니다.",
+        "width": 385,
+        "height": 115
+      },
+      "id": "63660000-0f00-4000-8000-000000000016",
+      "name": "검색 기준",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -180
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "63660000-0f00-4000-8000-000000000017",
+      "name": "규정 검색 호출",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst outcome = (status, code) => [{ json: {\n  status, policy_version: null, data: { code }, evidence: [], message: '인사팀에서 규정을 확인해 주세요.',\n} }];\nconst asOf = input.as_of;\nconst date = typeof asOf === 'string' && /^[1-9]\\d{3}-\\d{2}-\\d{2}$/.test(asOf)\n  ? new Date(asOf + 'T00:00:00Z') : new Date(NaN);\nconst permission = [input.legal_entity, input.audience];\nif (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== asOf ||\n    permission.some((value) => typeof value !== 'string' || !/^[a-zA-Z0-9_.-]{1,96}$/.test(value))) {\n  return outcome('unavailable', 'invalid_search_scope');\n}\n\nconst scope = { as_of: asOf, legal_entity: input.legal_entity, audience: input.audience };\nif (input.mode === 'required') {\n  if (!['parent_70', 'child_first'].includes(input.benefit_type)) return outcome('unavailable', 'invalid_benefit_type');\n  return [{ json: { status: 'required', ...scope, benefit_type: input.benefit_type, vector: null } }];\n}\nif (input.mode !== 'semantic' || typeof input.query !== 'string') return outcome('unavailable', 'invalid_search_input');\nconst query = input.query.trim();\nif (!query) return outcome('no_evidence', 'empty_query');\nconst personalFormat = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}|\\b\\d{6}[- ]?[1-8]\\d{6}\\b|(?:\\+82[- ]?)?0?1[016789][- ]?\\d{3,4}[- ]?\\d{4}\\b|\\b\\d{4}[-.\\/]\\d{1,2}[-.\\/]\\d{1,2}\\b/i;\nif (Array.from(query).length > 450 || personalFormat.test(query)) return outcome('unavailable', 'unsafe_search_input');\nreturn [{ json: { status: 'semantic', ...scope, query, benefit_type: null } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "63660000-0f00-4000-8000-000000000018",
+      "name": "검색 입력 검사",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "63660000-0f00-4000-8000-000000000019",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "semantic",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "63660000-0f00-4000-8000-000000000020",
+      "name": "의미 검색",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/embeddings",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'text-embedding-3-large', dimensions: 1536, input: $json.query }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "63660000-0f00-4000-8000-000000000021",
+      "name": "질의 임베딩",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "function normalizeVector(vector) {\n  if (!Array.isArray(vector) || vector.length !== 1536 ||\n      vector.some((entry) => typeof entry !== 'number' || !Number.isFinite(entry))) return null;\n  const length = Math.hypot(...vector);\n  if (!Number.isFinite(length) || length === 0) return null;\n  return vector.map((entry) => entry / length);\n}\nconst input = $('검색 입력 검사').itemMatching(0).json;\nconst http = $input.first().json;\nconst vector = http.statusCode === 200 && http.body?.model === 'text-embedding-3-large'\n  && Array.isArray(http.body?.data) && http.body.data.length === 1 && http.body.data[0]?.index === 0\n  ? normalizeVector(http.body.data[0].embedding) : null;\nif (!vector) return [{ json: {\n  status: 'unavailable', policy_version: null, evidence: [],\n  data: { code: http.statusCode && http.statusCode !== 200 ? 'embedding_http_' + http.statusCode : 'embedding_invalid' },\n  message: '인사팀에서 규정을 확인해 주세요.',\n} }];\nreturn [{ json: {\n  status: 'ready', as_of: input.as_of, legal_entity: input.legal_entity, audience: input.audience,\n  benefit_type: null, vector,\n} }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "63660000-0f00-4000-8000-000000000022",
+      "name": "질의 벡터 검사",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "63660000-0f00-4000-8000-000000000023",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "ready",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "63660000-0f00-4000-8000-000000000024",
+      "name": "검색 벡터 검증 통과",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "63660000-0f00-4000-8000-000000000025",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "required",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "63660000-0f00-4000-8000-000000000026",
+      "name": "필수 조항 조회",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT policyflow.find_policy_evidence($1::vector, $2::date, $3::text, $4::text, $5::text) AS result;",
+        "options": {
+          "queryReplacement": "={{ [$json.vector === null ? null : JSON.stringify($json.vector), $json.as_of, $json.legal_entity, $json.audience, $json.benefit_type] }}"
+        }
+      },
+      "id": "63660000-0f00-4000-8000-000000000027",
+      "name": "승인 규정 검색",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $input.first().json.result ?? $input.first().json;\nif (['ok', 'no_evidence', 'conflict', 'unavailable'].includes(result.status) && Array.isArray(result.evidence)) {\n  return [{ json: result }];\n}\nreturn [{ json: {\n  status: 'unavailable', policy_version: null, data: { code: 'policy_search_failed' },\n  evidence: [], message: '인사팀에서 규정을 확인해 주세요.',\n} }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "63660000-0f00-4000-8000-000000000028",
+      "name": "검색 계약 반환",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "규정 검색 호출": {
+      "main": [
+        [
+          {
+            "node": "검색 입력 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검색 입력 검사": {
+      "main": [
+        [
+          {
+            "node": "의미 검색",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "의미 검색": {
+      "main": [
+        [
+          {
+            "node": "질의 임베딩",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "필수 조항 조회",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "질의 임베딩": {
+      "main": [
+        [
+          {
+            "node": "질의 벡터 검사",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "질의 벡터 검사": {
+      "main": [
+        [
+          {
+            "node": "검색 벡터 검증 통과",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "검색 벡터 검증 통과": {
+      "main": [
+        [
+          {
+            "node": "승인 규정 검색",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "검색 계약 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "필수 조항 조회": {
+      "main": [
+        [
+          {
+            "node": "승인 규정 검색",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "검색 계약 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "승인 규정 검색": {
+      "main": [
+        [
+          {
+            "node": "검색 계약 반환",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

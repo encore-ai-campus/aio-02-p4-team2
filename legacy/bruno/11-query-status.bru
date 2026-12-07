@@ -1,0 +1,35 @@
+meta {
+  name: 새 요청으로 상태 재조회
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{n8nBase}}/webhook/policyflow-test
+  body: json
+  auth: none
+}
+
+headers {
+  X-PolicyFlow-Key: {{webhookKey}}
+}
+
+body:json {
+  {
+    "actor": "{{demoActor}}",
+    "event_id": "{{statusEvent}}",
+    "chatInput": "신청 상태 알려주세요.",
+    "claim_id": "{{claimId}}"
+  }
+}
+
+script:pre-request {
+  bru.setVar("statusEvent", "pf-status-" + Date.now() + "-" + Math.random().toString(16).slice(2, 8));
+}
+
+tests {
+  test("예상 응답 확인", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody().status).to.equal(bru.getEnvVar("expectedStatus"));
+  });
+}

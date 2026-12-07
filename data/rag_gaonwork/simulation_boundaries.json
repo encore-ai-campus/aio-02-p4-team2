@@ -1,0 +1,94 @@
+{
+  "webhook": [
+    {
+      "id": "missing_header",
+      "http": 403,
+      "status": null,
+      "code": null,
+      "employee_source_refs": []
+    },
+    {
+      "id": "empty",
+      "http": 400,
+      "status": "invalid_input",
+      "code": "invalid_question",
+      "employee_source_refs": []
+    },
+    {
+      "id": "synthetic_email",
+      "http": 400,
+      "status": "invalid_input",
+      "code": "invalid_question",
+      "employee_source_refs": []
+    },
+    {
+      "id": "oversized",
+      "http": 400,
+      "status": "invalid_input",
+      "code": "invalid_question",
+      "employee_source_refs": []
+    },
+    {
+      "id": "untrusted_body_scope_ignored",
+      "http": 200,
+      "status": "ok",
+      "code": null,
+      "employee_source_refs": [
+        "data/policies/gaonwork_admin.md"
+      ]
+    }
+  ],
+  "database_scopes": [
+    {
+      "label": "alternate_entity",
+      "status": "no_evidence",
+      "citations": "0",
+      "visible_candidates": "0",
+      "matched": "t"
+    },
+    {
+      "label": "before_effective",
+      "status": "no_evidence",
+      "citations": "0",
+      "visible_candidates": "0",
+      "matched": "t"
+    },
+    {
+      "label": "other_audience",
+      "status": "no_evidence",
+      "citations": "0",
+      "visible_candidates": "0",
+      "matched": "t"
+    },
+    {
+      "label": "other_entity",
+      "status": "no_evidence",
+      "citations": "0",
+      "visible_candidates": "0",
+      "matched": "t"
+    },
+    {
+      "label": "simulation_employee",
+      "status": "ok",
+      "citations": "1",
+      "visible_candidates": "4",
+      "matched": "t"
+    }
+  ],
+  "actual_wf05_database": [
+    {
+      "legal_entity": "policyflow_demo",
+      "active": "t",
+      "documents": "2",
+      "chunks": "5",
+      "model": "kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097"
+    },
+    {
+      "legal_entity": "SME-01",
+      "active": "t",
+      "documents": "12",
+      "chunks": "47",
+      "model": "kure-v1@713cb98d202144a8b153da9fe023a4304a7fd097"
+    }
+  ]
+}
